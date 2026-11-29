@@ -88,3 +88,24 @@ node load-test/run.mjs prepare --confirm=isolated --seed=360 "--stay=$stay" --pr
 각 ID의 `monitor-check`는 실제 Hikari 계열과 MySQL collector freshness도 확인한다.
 부하 실행 결과의 `monitoring.json`과 기존 SQL 진단을 [해석 순서](mysql-hikari.md#진단-절차)에 맞춰 본다.
 접속 제한 및 중단 복구 확인은 전체 개발 DB가 아닌 Testcontainers의 전용 MySQL에서만 수행한다.
+
+## 캐시와 예약 생성 격리 검증
+
+동일 seed/날짜와 Boot JAR로 매 행 새 `prepare`와 해당 ID의 `run`/ `cleanup`을 실행한다.
+모두 `--monitoring=on`을 사용하며 Redis 장애는 `detail-outage` 프로필 내부가 제한적으로 실행·복구한다.
+
+| `--profile` | `--cache` | `--room` |
+| --- | --- | --- |
+| detail-reads | cold 또는 warm | distributed |
+| detail-outage | warm | distributed |
+| detail-lifecycle | warm | distributed |
+| create-hot | off | hot |
+| create-distributed | off | distributed |
+
+```powershell
+$stay = (Get-Date).AddDays(35).ToString('yyyy-MM-dd')
+node load-test/run.mjs prepare --confirm=isolated --seed=361 "--stay=$stay" --profile=detail-reads --cache=cold --room=distributed --monitoring=on
+```
+
+Prometheus가 수집한 허용 라벨/수치만 `monitoring.json`의 `operational`에 남는다. 빈 배열은
+수집된 해당 시계열 없음이지 0으로 판정하지 않는다. [지표 해석과 대조 근거](cache-lock-metrics.md)를 참고한다.

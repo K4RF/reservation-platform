@@ -129,6 +129,8 @@ For #359 use the existing HTTP Timer and label/bucket budget in
 transport failures and committed business outcomes separate.
 For #360 see `docs/observability/mysql-hikari.md`. Do not add synchronous SQL
 to scrape or reuse the application's pool or database credentials for collection.
+For #361 see `docs/observability/cache-lock-metrics.md`. Keep cache lookup/fallback,
+Redis deletion acknowledgement, Room lock outcomes, and durable commit distinct.
 
 ## Frontend Design References
 

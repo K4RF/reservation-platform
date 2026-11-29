@@ -77,6 +77,8 @@ ID를 사용한다. 같은 seed·날짜·설정으로 다시 준비하려면 `re
 같은 구간에서 검증할 수 있다.
 모니터링 실행의 `monitoring.json`에는 [MySQL·Hikari snapshot](../docs/observability/mysql-hikari.md)도
 포함된다. 기존 구간별 SQL 진단과 snapshot의 시간 경계는 다르며 DB 계측용 자격증명은 cleanup에서 제거된다.
+[캐시·생성 지표](../docs/observability/cache-lock-metrics.md)의 `operational`도 동일 snapshot에 담긴다.
+기존 SQL/이벤트/생성 실행기 집계와 누적값을 혼합하거나 동일 요청을 재생하지 않는다.
 
 ## 데이터와 단계
 

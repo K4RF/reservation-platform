@@ -12,6 +12,7 @@
 | `process.*`, `system.*`, `application.*` | `process_uptime_seconds`, `process_start_time_seconds`, `process_cpu_usage`, `system_cpu_usage`, `application_ready_time_seconds` | Gauge/시작 시간: 초, 0–1 비율 | 바인더의 고정값 |
 | `hikaricp.*`, `jdbc.connections.*` | `hikaricp_connections_active`, `hikaricp_connections_pending`, `jdbc_connections_max` | Gauge: connection/대기 수. Timer는 초 | 설정된 pool 또는 datasource 이름 |
 | `reservation.mysql.*`, `reservation.db.read` | [MySQL/Pool 계약](mysql-hikari.md) | 서버 snapshot gauge, repository Timer 초 | 서버 label 없음. Timer: 3 operation × 2 outcome |
+| `reservation.cache.*`, `reservation.creation.*` | [캐시·락·재시도 계약](cache-lock-metrics.md) | 응답 캐시/생성 Counter, Timer 초 | 두 cache, 허용된 outcome/operation/source만 |
 | Prometheus scrape | `up`, `scrape_duration_seconds`, `scrape_samples_scraped` | Gauge: 0/1·초·sample 수 | `job=reservation`, `instance=backend:9091` |
 
 HTTP mean은 같은 범위의 `rate(_sum[...]) / rate(_count[...])`에서 계산한다. `_max`는 시계열의
@@ -40,7 +41,7 @@ percentile이 아니다. DB와 JVM의 기본 meters를 추가 업무 기능/쿼�
 | --- | --- |
 | #359 | [HTTP와 JVM 상세 정의, latency 및 오류 분류](http-jvm-metrics.md) |
 | #360 | [MySQL/HikariCP 병목과 풀 지표](mysql-hikari.md) |
-| #361 | Redis cache 및 예약 동시성·lock 지표 |
+| #361 | [Redis cache 및 예약 동시성·lock 지표](cache-lock-metrics.md) |
 | #362 | Kafka/Outbox 지표와 처리 경계 |
 | #363 | 구조화 로그·Correlation ID (metric label로 사용하지 않음) |
 | #364 | Dashboard/Alert 및 미수집·stale 표현 |
