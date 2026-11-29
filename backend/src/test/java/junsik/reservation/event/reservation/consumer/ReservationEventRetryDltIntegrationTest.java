@@ -74,6 +74,9 @@ class ReservationEventRetryDltIntegrationTest {
 	@MockitoSpyBean(name = "kafkaTemplate")
 	private KafkaTemplate<?, ?> producerTemplateSpy;
 
+	@MockitoSpyBean
+	private junsik.reservation.global.observability.EventMeters meters;
+
 	@Autowired
 	private KafkaTemplate<Object, Object> kafkaTemplate;
 
@@ -105,6 +108,8 @@ class ReservationEventRetryDltIntegrationTest {
 
 		verify(auditLogService, timeout(10_000).times(2)).recordCreated(event);
 		await(() -> processedEventRepository.existsByEventId(event.metadata().eventId()));
+		verify(meters, timeout(5000)).count("consumer.retry", "scheduled", 1);
+		verify(meters, timeout(5000)).count("consumer.ledger", "commit", 1);
 	}
 
 	@Test
@@ -184,6 +189,7 @@ class ReservationEventRetryDltIntegrationTest {
 		try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,
 				embeddedKafkaBroker.getBrokersAsString()))) {
 			assertThat(failedDltSend.await(10, TimeUnit.SECONDS)).isTrue();
+			verify(meters, timeout(5000).atLeastOnce()).count("consumer.dlt", "failure", 1);
 			verify(auditLogService, after(300).never()).recordCreated(next);
 			OffsetAndMetadata committed = admin.listConsumerGroupOffsets(CONSUMER_GROUP)
 					.partitionsToOffsetAndMetadata().get(5, TimeUnit.SECONDS)
@@ -196,6 +202,7 @@ class ReservationEventRetryDltIntegrationTest {
 			blockDlt.set(false);
 		}
 		await(() -> processedEventRepository.existsByEventId(next.metadata().eventId()));
+		verify(meters, timeout(5000).atLeastOnce()).count("consumer.dlt", "recovered", 1);
 		assertThat(processedEventRepository.existsByEventId(failing.metadata().eventId())).isFalse();
 	}
 

@@ -171,7 +171,8 @@ function openRun(runtime, m) {
     // Provision once on the owned database. No root/app credential is given to the collector.
     sql("CREATE USER 'reservation-observer'@'%' IDENTIFIED BY '" + password + "' REQUIRE SSL WITH MAX_USER_CONNECTIONS 1;\n" +
       "GRANT SELECT ON performance_schema.global_status TO 'reservation-observer'@'%';\n" +
-      "GRANT SELECT ON performance_schema.events_statements_summary_global_by_event_name TO 'reservation-observer'@'%';");
+      "GRANT SELECT ON performance_schema.events_statements_summary_global_by_event_name TO 'reservation-observer'@'%';\n" +
+      "GRANT SELECT (status, created_at) ON reservation_load.reservation_outbox_events TO 'reservation-observer'@'%';");
   }
   async function monitor() {
     if (!m.monitoring) throw new Error("This run has no monitoring services");
@@ -605,7 +606,13 @@ async function execute(run, m, path) {
     if (lifecycle) {
       if (journeyCache) report("journey-cache.json", journeyCache);
       if (idlePolls) report("outbox-poll.json", { interval: m.outboxPoll, idle: idlePolls, active: activePolls });
-      const summary = await finishLifecycle(run, m, { first, previous, offsets, pre, code, measureError, report });
+      let summary;
+      try {
+        summary = await finishLifecycle(run, m, { first, previous, offsets, pre, code, measureError, report });
+      } catch (verificationFailure) {
+        if (m.monitoring) await finishMonitoring().catch(() => {});
+        throw verificationFailure;
+      }
       observe("after");
       await finishMonitoring();
       m.state = "passed";

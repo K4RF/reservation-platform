@@ -22,7 +22,9 @@ class MysqlMetricsConfig {
 
 	@Bean(initMethod = "start", destroyMethod = "close")
 	MysqlStatusCollector mysqlStatusCollector(MeterRegistry registry,
-			@Value("${reservation.observability.mysql.password-file}") String passwordFile) {
+			@Value("${reservation.observability.mysql.password-file}") String passwordFile,
+			@Value("${reservation.kafka.enabled:true}") boolean kafka,
+			@Value("${reservation.kafka.outbox.enabled:true}") boolean outbox) {
 		return new MysqlStatusCollector(() -> {
 			if (passwordFile.isBlank()) throw new SQLException("Missing collector credential");
 			String password;
@@ -39,6 +41,6 @@ class MysqlMetricsConfig {
 			props.setProperty("connectTimeout", "1000");
 			props.setProperty("socketTimeout", "1500");
 			return DriverManager.getConnection("jdbc:mysql://mysql:3306/", props);
-		}, Clock.systemUTC(), registry);
+		}, Clock.systemUTC(), registry, kafka && outbox);
 	}
 }

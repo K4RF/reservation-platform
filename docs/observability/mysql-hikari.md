@@ -29,8 +29,9 @@ Pool label은 설정된 이름(`ReservationLoad`)이며 scrape label `instance`�
 
 포트가 열려 있는 별도 exporter 대신 기존 내부 Actuator로 마지막 snapshot만 내보낸다. runner가
 모니터링을 켰을 때만 전용 DB에 랜덤 자격증명의 `reservation-observer`를 만들고 읽기 전용 파일을
-Backend에 연결한다. 해당 계정은 TLS와 동시 연결 1개를 요구하며 아래 두 테이블에만 SELECT를 허용한다.
-`PROCESS`, DB 스키마 데이터, `mysql.slow_log`, digest/lock 테이블, 쓰기·관리 권한이 없다.
+Backend에 연결한다. 해당 계정은 TLS와 동시 연결 1개를 요구한다. 아래 두 상태 테이블 외에는
+[#362 backlog](kafka-outbox.md)에 필요한 Outbox의 `status, created_at` 두 열만 읽을 수 있다.
+payload, 투숙객 정보, `PROCESS`, `mysql.slow_log`, digest/lock 테이블, 쓰기·관리 권한은 없다.
 프로비저닝 권한은 기존 runner의 전용 MySQL 컨테이너에 남으며 수집에 재사용하지 않는다.
 TLS는 격리망에서 암호화를 강제한다(운영 서버 신원 검증/CA 구성은 범위 밖).
 
