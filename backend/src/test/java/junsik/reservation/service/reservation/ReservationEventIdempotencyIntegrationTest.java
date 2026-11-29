@@ -39,6 +39,9 @@ class ReservationEventIdempotencyIntegrationTest extends MySqlIntegrationTestSup
 	private ReservationEventProcessingTransaction processingTransaction;
 
 	@Autowired
+	private junsik.reservation.global.observability.EventMeters meters;
+
+	@Autowired
 	private ProcessedReservationEventRepository processedEventRepository;
 
 	@MockitoBean
@@ -65,7 +68,8 @@ class ReservationEventIdempotencyIntegrationTest extends MySqlIntegrationTestSup
 				.isEqualTo(ReservationEventProcessingResult.PROCESSED);
 
 		ReservationEventIdempotencyService restartedService =
-				new ReservationEventIdempotencyService(processingTransaction, processedEventRepository);
+				new ReservationEventIdempotencyService(processingTransaction, processedEventRepository,
+						meters, java.time.Clock.systemUTC());
 
 		assertThat(restartedService.process(event))
 				.isEqualTo(ReservationEventProcessingResult.DUPLICATE);

@@ -112,9 +112,13 @@ class ObservabilityConfig {
 	MeterFilter foundationMeters() {
 		// Keep the export opt-in and narrow. Additional families need a reviewed label budget.
 		var families = List.of("jvm.", "process.", "system.", "application.", "hikaricp.", "jdbc.connections.");
+		var kafka = java.util.Set.of("spring.kafka.template", "spring.kafka.listener", "kafka.producer.record.send.total",
+				"kafka.consumer.fetch.manager.records.consumed.total", "kafka.consumer.fetch.manager.records.lag.max");
 		return MeterFilter.denyUnless(id -> "http.server.requests".equals(id.getName())
 				|| DbReadMetrics.NAME.equals(id.getName()) || id.getName().startsWith(MysqlStatusCollector.PREFIX)
 				|| id.getName().startsWith(OperationalMeters.CACHE) || id.getName().startsWith(OperationalMeters.CREATION)
+				|| id.getName().startsWith("reservation.outbox.") || id.getName().startsWith("reservation.consumer.")
+				|| kafka.contains(id.getName())
 				|| families.stream().anyMatch(id.getName()::startsWith));
 	}
 

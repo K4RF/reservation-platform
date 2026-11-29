@@ -12,7 +12,11 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.RetryListener;
+import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer;
+import org.springframework.kafka.listener.DefaultBackOffHandler;
+import org.springframework.kafka.listener.MessageListenerContainer;
 import org.springframework.util.backoff.FixedBackOff;
+import junsik.reservation.global.observability.EventMeters;
 
 @Configuration
 @ConditionalOnProperty(
@@ -28,7 +32,7 @@ public class KafkaConsumerErrorHandlingConfig {
 	@Bean
 	DefaultErrorHandler reservationKafkaErrorHandler(
 			KafkaTemplate<Object, Object> kafkaTemplate,
-			ReservationKafkaConsumerProperties properties
+			ReservationKafkaConsumerProperties properties, EventMeters meters
 	) {
 		DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
 				kafkaTemplate,
@@ -41,15 +45,25 @@ public class KafkaConsumerErrorHandlingConfig {
 		recoverer.setWaitForSendResultTimeout(properties.deadLetterPublishTimeout());
 
 		DefaultErrorHandler errorHandler = new DefaultErrorHandler(
-				recoverer,
-				new FixedBackOff(properties.retryBackoff().toMillis(), properties.maxRetries())
+				(ConsumerAwareRecordRecoverer) (record, consumer, exception) -> {
+					meters.count("consumer.dlt", "attempt", 1);
+					recoverer.accept(record, consumer, exception);
+				},
+				new FixedBackOff(properties.retryBackoff().toMillis(), properties.maxRetries()),
+				new DefaultBackOffHandler() {
+					@Override
+					public void onNextBackOff(MessageListenerContainer container, Exception exception, long interval) {
+						meters.count("consumer.retry", "scheduled", 1);
+						super.onNextBackOff(container, exception, interval);
+					}
+				}
 		);
 		errorHandler.addNotRetryableExceptions(IllegalArgumentException.class);
-		errorHandler.setRetryListeners(retryLoggingListener(properties.deadLetterTopic()));
+		errorHandler.setRetryListeners(retryLoggingListener(properties.deadLetterTopic(), meters));
 		return errorHandler;
 	}
 
-	private RetryListener retryLoggingListener(String deadLetterTopic) {
+	private RetryListener retryLoggingListener(String deadLetterTopic, EventMeters meters) {
 		return new RetryListener() {
 			@Override
 			public void failedDelivery(
@@ -57,6 +71,7 @@ public class KafkaConsumerErrorHandlingConfig {
 					Exception exception,
 					int deliveryAttempt
 			) {
+				meters.count("consumer.delivery.failure", deliveryAttempt == 1 ? "first" : "redelivery", 1);
 				log.warn(
 						"Kafka event delivery failed: topic={}, partition={}, offset={}, key={}, "
 								+ "deliveryAttempt={}, exception={}",
@@ -71,6 +86,7 @@ public class KafkaConsumerErrorHandlingConfig {
 
 			@Override
 			public void recovered(ConsumerRecord<?, ?> record, Exception exception) {
+				meters.count("consumer.dlt", "recovered", 1);
 				log.warn(
 						"Kafka event published to dead letter topic: sourceTopic={}, deadLetterTopic={}, "
 								+ "partition={}, offset={}, key={}, exception={}",
@@ -89,6 +105,7 @@ public class KafkaConsumerErrorHandlingConfig {
 					Exception original,
 					Exception failure
 			) {
+				meters.count("consumer.dlt", "failure", 1);
 				log.error(
 						"Kafka dead letter publication failed: topic={}, partition={}, offset={}, key={}",
 						record.topic(),

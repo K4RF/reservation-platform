@@ -69,6 +69,9 @@ class ReservationEventConsumerIntegrationTest {
 	@Autowired
 	private ReservationEventProcessingTransaction processingTransaction;
 
+	@Autowired
+	private junsik.reservation.global.observability.EventMeters meters;
+
 	@BeforeEach
 	void cleanUp() {
 		processedEventRepository.deleteAll();
@@ -108,7 +111,8 @@ class ReservationEventConsumerIntegrationTest {
 				.isEqualTo(ReservationEventProcessingResult.PROCESSED);
 
 		ReservationEventIdempotencyService restartedService =
-				new ReservationEventIdempotencyService(processingTransaction, processedEventRepository);
+				new ReservationEventIdempotencyService(processingTransaction, processedEventRepository,
+						meters, java.time.Clock.systemUTC());
 
 		assertThat(restartedService.process(event))
 				.isEqualTo(ReservationEventProcessingResult.DUPLICATE);
