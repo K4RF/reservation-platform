@@ -27,6 +27,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import junsik.reservation.global.observability.DbReadMetrics;
 import junsik.reservation.global.observability.MysqlStatusCollector;
+import junsik.reservation.global.observability.OperationalMeters;
 
 @Configuration(proxyBeanMethods = false)
 class ObservabilityConfig {
@@ -113,6 +114,7 @@ class ObservabilityConfig {
 		var families = List.of("jvm.", "process.", "system.", "application.", "hikaricp.", "jdbc.connections.");
 		return MeterFilter.denyUnless(id -> "http.server.requests".equals(id.getName())
 				|| DbReadMetrics.NAME.equals(id.getName()) || id.getName().startsWith(MysqlStatusCollector.PREFIX)
+				|| id.getName().startsWith(OperationalMeters.CACHE) || id.getName().startsWith(OperationalMeters.CREATION)
 				|| families.stream().anyMatch(id.getName()::startsWith));
 	}
 

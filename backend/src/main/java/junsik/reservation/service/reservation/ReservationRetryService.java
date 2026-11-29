@@ -2,11 +2,16 @@ package junsik.reservation.service.reservation;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 import junsik.reservation.dto.reservation.request.CreateReservationRequest;
 import junsik.reservation.dto.reservation.response.ReservationResponse;
+import junsik.reservation.global.exception.BusinessException;
+import junsik.reservation.global.observability.OperationalMeters;
+import junsik.reservation.global.observability.OperationalMeters.Attempt;
+import junsik.reservation.global.observability.OperationalMeters.Retry;
 
 @Service
 public class ReservationRetryService implements ReservationCreator {
@@ -16,38 +21,55 @@ public class ReservationRetryService implements ReservationCreator {
 	private static final Logger log = LoggerFactory.getLogger(ReservationRetryService.class);
 
 	private final ReservationService reservationService;
+	private final OperationalMeters meters;
 
-	public ReservationRetryService(ReservationService reservationService) {
+	@Autowired
+	public ReservationRetryService(ReservationService reservationService, OperationalMeters meters) {
 		this.reservationService = reservationService;
+		this.meters = meters;
+	}
+
+	ReservationRetryService(ReservationService reservationService) {
+		this(reservationService, new OperationalMeters(null));
 	}
 
 	@Override
 	public ReservationResponse create(Long memberId, CreateReservationRequest request) {
-		boolean measure = ReservationCreationMeasurement.LOGGER.isTraceEnabled();
+		boolean trace = ReservationCreationMeasurement.LOGGER.isTraceEnabled();
+		boolean measure = trace || meters.enabled();
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+			if (attempt > 1) meters.retry(Retry.STARTED);
 			long started = measure ? System.nanoTime() : 0L;
-			String outcome = "error";
+			Attempt outcome = Attempt.FAILURE;
 			try {
 				ReservationResponse response = reservationService.create(memberId, request);
-				outcome = "returned";
+				outcome = Attempt.RETURNED;
 				return response;
 			} catch (ObjectOptimisticLockingFailureException exception) {
-				outcome = "conflict";
+				outcome = Attempt.CONFLICT;
 				if (attempt == MAX_ATTEMPTS) {
+					meters.retry(Retry.EXHAUSTED);
 					throw exception;
 				}
 				log.warn(
-						"Reservation inventory conflict. Retrying with a new transaction: attempt={}/{}, memberId={}, roomId={}",
+						"Reservation inventory conflict. Retrying with a new transaction: attempt={}/{}",
 						attempt + 1,
-						MAX_ATTEMPTS,
-						memberId,
-						request.roomId()
+						MAX_ATTEMPTS
 				);
+			} catch (BusinessException rejection) {
+				if (rejection.getErrorCode().getStatus().is4xxClientError()) outcome = Attempt.REJECTED;
+				throw rejection;
 			} finally {
-				if (measure) {
+				long elapsed = measure ? System.nanoTime() - started : 0;
+				meters.transaction(elapsed, outcome);
+				if (trace) {
 					ReservationCreationMeasurement.LOGGER.trace(
 							"LOAD_CREATION_TX attempt={} elapsedNs={} result={}",
-							attempt, System.nanoTime() - started, outcome
+							attempt, elapsed, switch (outcome) {
+								case RETURNED -> "returned";
+								case CONFLICT -> "conflict";
+								default -> "error";
+							}
 					);
 				}
 			}

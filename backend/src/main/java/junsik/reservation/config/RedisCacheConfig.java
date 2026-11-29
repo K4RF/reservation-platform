@@ -11,15 +11,18 @@ import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.BatchStrategies;
+import org.springframework.data.redis.cache.RedisCache;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 
 import junsik.reservation.dto.accommodation.response.AccommodationResponse;
 import junsik.reservation.dto.room.response.RoomResponse;
+import junsik.reservation.global.observability.OperationalMeters;
 import tools.jackson.databind.ObjectMapper;
 
 @EnableCaching
@@ -36,6 +39,11 @@ public class RedisCacheConfig implements CachingConfigurer {
 	public static final String ROOM_DETAIL_CACHE = "room-detail";
 	private static final String MEDIA_KEY_PREFIX = "reservation:cache:v2:";
 	private static final String ROOM_METADATA_KEY_PREFIX = "reservation:cache:v3:";
+	private final OperationalMeters meters;
+
+	public RedisCacheConfig(OperationalMeters meters) {
+		this.meters = meters;
+	}
 
 	public static String keyPrefix(String cacheName) {
 		return (ROOM_DETAIL_CACHE.equals(cacheName) ? ROOM_METADATA_KEY_PREFIX : MEDIA_KEY_PREFIX)
@@ -58,25 +66,34 @@ public class RedisCacheConfig implements CachingConfigurer {
 				ROOM_DETAIL_CACHE,
 				withJsonValue(defaults, objectMapper, RoomResponse.class)
 		);
-		RedisCacheWriter cacheWriter = RedisCacheWriter.lockingRedisCacheWriter(
-				connectionFactory,
+		RedisConnectionFactory writerConnections = meters.enabled() &&
+				connectionFactory instanceof ReactiveRedisConnectionFactory reactive
+				? new CacheEvictionObservation(connectionFactory, reactive) : connectionFactory;
+		RedisCacheWriter writer = RedisCacheWriter.lockingRedisCacheWriter(
+				writerConnections,
 				properties.missLockRetryInterval(),
 				RedisCacheWriter.TtlFunction.just(properties.missLockTtl()),
 				BatchStrategies.scan(1_000)
 		);
+		RedisCacheWriter cacheWriter = meters.enabled()
+				? writer.withStatisticsCollector(new CacheDeletionStatistics(meters)) : writer;
 
-		return RedisCacheManager.builder(cacheWriter)
-				.cacheDefaults(defaults)
-				.withInitialCacheConfigurations(cacheConfigurations)
-				.disableCreateOnMissingCache()
-				.transactionAware()
-				.build();
+		var manager = new RedisCacheManager(cacheWriter, defaults, false, cacheConfigurations) {
+			@Override
+			protected RedisCache createRedisCache(String name,
+					RedisCacheConfiguration config) {
+				return meters.enabled() ? new ObservedRedisDetailCache(name, cacheWriter, config, meters)
+						: super.createRedisCache(name, config);
+			}
+		};
+		manager.setTransactionAware(true);
+		return manager;
 	}
 
 	@Override
 	@Bean
 	public CacheErrorHandler errorHandler() {
-		return new RedisCacheFallbackErrorHandler();
+		return new RedisCacheFallbackErrorHandler(meters);
 	}
 
 	private <T> RedisCacheConfiguration withJsonValue(

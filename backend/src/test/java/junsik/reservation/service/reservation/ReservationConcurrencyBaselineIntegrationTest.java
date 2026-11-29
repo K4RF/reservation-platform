@@ -2,6 +2,7 @@ package junsik.reservation.service.reservation;
 
 import static junsik.reservation.support.AccommodationFixture.accommodation;
 import static junsik.reservation.support.MemberFixture.member;
+import static junsik.reservation.support.OperationalMeterTestConfiguration.count;
 import static junsik.reservation.support.RoomFixture.room;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,11 +25,13 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import junsik.reservation.dto.reservation.request.CreateReservationRequest;
 import junsik.reservation.dto.reservation.request.RepresentativeGuestRequest;
 import junsik.reservation.dto.reservation.request.UpdateReservationScheduleRequest;
@@ -43,7 +46,9 @@ import junsik.reservation.repository.MemberRepository;
 import junsik.reservation.repository.RoomInventoryRepository;
 import junsik.reservation.repository.RoomRepository;
 import junsik.reservation.support.MySqlIntegrationTestSupport;
+import junsik.reservation.support.OperationalMeterTestConfiguration;
 
+@Import(OperationalMeterTestConfiguration.class)
 class ReservationConcurrencyBaselineIntegrationTest extends MySqlIntegrationTestSupport {
 
 	private static final int CONCURRENT_REQUESTS = 2;
@@ -71,6 +76,9 @@ class ReservationConcurrencyBaselineIntegrationTest extends MySqlIntegrationTest
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private SimpleMeterRegistry operationalRegistry;
 
 	private ExecutorService executor;
 	private ReservationService reservationServiceTarget;
@@ -123,6 +131,9 @@ class ReservationConcurrencyBaselineIntegrationTest extends MySqlIntegrationTest
 		inventory.changeTotalQuantity(CONCURRENT_REQUESTS);
 		roomInventoryRepository.saveAndFlush(inventory);
 		installInventoryReadBarrier();
+		double conflicts = meter("transaction", "conflict");
+		double started = meter("retry", "started");
+		double returned = meter("transaction", "returned");
 
 		List<ReservationAttempt> attempts = executeConcurrentRetryReservations();
 
@@ -132,12 +143,18 @@ class ReservationConcurrencyBaselineIntegrationTest extends MySqlIntegrationTest
 		assertThat(finalInventory.reservedQuantity()).isEqualTo(CONCURRENT_REQUESTS);
 		assertThat(finalInventory.availableQuantity()).isZero();
 		assertThat(finalInventory.version()).isEqualTo(3);
+		assertThat(meter("transaction", "conflict") - conflicts).isEqualTo(1);
+		assertThat(meter("retry", "started") - started).isEqualTo(1);
+		assertThat(meter("transaction", "returned") - returned).isEqualTo(2);
 	}
 
 	@Test
 	@Timeout(30)
 	void retriesWithFreshInventoryAndFailsWhenTheWinnerExhaustedIt() throws Exception {
 		installInventoryReadBarrier();
+		double conflicts = meter("transaction", "conflict");
+		double started = meter("retry", "started");
+		double rejected = meter("transaction", "rejected");
 
 		List<ReservationAttempt> attempts = executeConcurrentRetryReservations();
 
@@ -153,6 +170,13 @@ class ReservationConcurrencyBaselineIntegrationTest extends MySqlIntegrationTest
 				});
 		assertThat(countConfirmedReservationsFor(CHECK_IN_DATE)).isEqualTo(TOTAL_QUANTITY);
 		assertFullyReserved(CHECK_IN_DATE);
+		assertThat(meter("transaction", "conflict") - conflicts).isEqualTo(1);
+		assertThat(meter("retry", "started") - started).isEqualTo(1);
+		assertThat(meter("transaction", "rejected") - rejected).isEqualTo(1);
+	}
+
+	private double meter(String suffix, String outcome) {
+		return count(operationalRegistry, "reservation.creation." + suffix, "outcome", outcome);
 	}
 
 	@Test

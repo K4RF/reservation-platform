@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { argumentsFor, checkManifest, checkResource, MONITOR_IMAGES, OWNED, projectOf, servicesFor } from "./config.mjs";
 import { plan } from "./k6/profiles.js";
-import { monitoringProbe, mysqlEvidence } from "../infra/observability/probe.mjs";
+import { monitoringProbe, mysqlEvidence, operationalEvidence } from "../infra/observability/probe.mjs";
 
 const id = "a".repeat(24);
 const project = projectOf(id);
@@ -70,6 +70,27 @@ test("MySQL observer credential is an exact read-only bind only on the monitored
   assert.throws(() => checkResource({ ...record, Mounts: record.Mounts.slice(0, 1) }, id, "container", services, sources));
   record.Mounts[1].Source = "/foreign/mysql.secret";
   assert.throws(() => checkResource(record, id, "container", services, sources));
+});
+
+test("operational counters retain only allowlisted dimensions and keep no-sample distinct from zero", () => {
+  const sample = (name, labels, number) => ({
+    metric: { __name__: name, job: "reservation", instance: "backend:9091", ...labels }, value: [1, number],
+  });
+  const wait = "reservation_creation_lock_wait_seconds_bucket";
+  const cache = "reservation_cache_lookup_total";
+  assert.deepEqual(operationalEvidence([
+    sample(wait, { outcome: "acquired", le: "+Inf", room_id: "private-id" }, "4"),
+    sample(wait, { outcome: "acquired", le: "0.025" }, "1"),
+    sample(wait, { outcome: "private-outcome", le: "+Inf" }, "1"),
+    sample(cache, { cache: "private-cache", outcome: "hit" }, "5"),
+    sample(cache, { cache: "room-detail", outcome: "error", key: "private-key" }, "2"),
+    sample("reservation_creation_commit_total", { instance: "other" }, "15"),
+  ]), [
+    { name: wait, labels: { outcome: "acquired", le: "+Inf" }, value: 4 },
+    { name: cache, labels: { cache: "room-detail", outcome: "error" }, value: 2 },
+  ]);
+  assert.deepEqual(operationalEvidence([]), []);
+  assert.throws(() => operationalEvidence([sample(cache, { cache: "room-detail", outcome: "hit" }, "NaN")]), /Invalid/);
 });
 
 test("database evidence distinguishes real zeros, stale samples, and unavailable counters", () => {

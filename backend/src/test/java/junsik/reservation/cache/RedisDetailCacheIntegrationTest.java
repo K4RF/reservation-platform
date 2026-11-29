@@ -2,6 +2,7 @@ package junsik.reservation.cache;
 
 import static junsik.reservation.support.AccommodationFixture.accommodation;
 import static junsik.reservation.support.CatalogMediaFixture.image;
+import static junsik.reservation.support.OperationalMeterTestConfiguration.count;
 import static junsik.reservation.support.RoomFixture.room;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.clearInvocations;
@@ -30,9 +31,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import junsik.reservation.config.RedisCacheConfig;
 import junsik.reservation.dto.accommodation.request.AccommodationSearchRequest;
 import junsik.reservation.dto.accommodation.request.UpdateAccommodationRequest;
@@ -53,13 +56,18 @@ import junsik.reservation.repository.RoomRepository;
 import junsik.reservation.service.accommodation.AccommodationService;
 import junsik.reservation.service.room.RoomService;
 import junsik.reservation.support.RedisIntegrationTestSupport;
+import junsik.reservation.support.OperationalMeterTestConfiguration;
 
 @SpringBootTest(properties = {
 		"reservation.cache.enabled=true",
 		"reservation.cache.detail-ttl=10m",
 		"spring.jpa.properties.hibernate.generate_statistics=true"
 })
+@Import(OperationalMeterTestConfiguration.class)
 class RedisDetailCacheIntegrationTest extends RedisIntegrationTestSupport {
+
+	@Autowired
+	private SimpleMeterRegistry operationalRegistry;
 
 	@Autowired
 	private AccommodationService accommodationService;
@@ -152,6 +160,10 @@ class RedisDetailCacheIntegrationTest extends RedisIntegrationTestSupport {
 		entityManager.clear();
 		statistics.clear();
 		clearInvocations(accommodationRepository);
+		String detail = RedisCacheConfig.ACCOMMODATION_DETAIL_CACHE;
+		double hits = count(operationalRegistry, "reservation.cache.lookup", "cache", detail, "outcome", "hit");
+		double misses = count(operationalRegistry, "reservation.cache.lookup", "cache", detail, "outcome", "miss");
+		double loads = count(operationalRegistry, "reservation.cache.load", "cache", detail, "source", "miss", "outcome", "success");
 		int requestCount = 20;
 		CountDownLatch ready = new CountDownLatch(requestCount);
 		CountDownLatch start = new CountDownLatch(1);
@@ -175,6 +187,12 @@ class RedisDetailCacheIntegrationTest extends RedisIntegrationTestSupport {
 		}
 
 		verify(accommodationRepository, times(1)).findById(accommodation.getId());
+		assertThat(count(operationalRegistry, "reservation.cache.lookup", "cache", detail, "outcome", "hit") - hits)
+				.isEqualTo(requestCount - 1);
+		assertThat(count(operationalRegistry, "reservation.cache.lookup", "cache", detail, "outcome", "miss") - misses)
+				.isEqualTo(1);
+		assertThat(count(operationalRegistry, "reservation.cache.load", "cache", detail, "source", "miss", "outcome", "success") - loads)
+				.isEqualTo(1);
 		assertThat(statistics.getPrepareStatementCount()).isPositive();
 		assertThat(redisTemplate.hasKey(cacheKey(
 				RedisCacheConfig.ACCOMMODATION_DETAIL_CACHE,
@@ -184,6 +202,8 @@ class RedisDetailCacheIntegrationTest extends RedisIntegrationTestSupport {
 
 	@Test
 	void reloadsAccommodationFromDatabaseAfterTtlExpires() throws InterruptedException {
+		String detail = RedisCacheConfig.ACCOMMODATION_DETAIL_CACHE;
+		double misses = count(operationalRegistry, "reservation.cache.lookup", "cache", detail, "outcome", "miss");
 		Accommodation accommodation = accommodationRepository.saveAndFlush(accommodation());
 		entityManager.clear();
 		accommodationService.getById(accommodation.getId());
@@ -200,6 +220,8 @@ class RedisDetailCacheIntegrationTest extends RedisIntegrationTestSupport {
 		accommodationService.getById(accommodation.getId());
 
 		assertThat(statistics.getPrepareStatementCount()).isPositive();
+		assertThat(count(operationalRegistry, "reservation.cache.lookup", "cache", detail, "outcome", "miss") - misses)
+				.isEqualTo(2);
 	}
 
 	@Test

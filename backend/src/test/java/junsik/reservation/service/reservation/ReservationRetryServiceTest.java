@@ -6,22 +6,26 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static junsik.reservation.support.OperationalMeterTestConfiguration.count;
 
 import java.time.LocalDate;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import junsik.reservation.dto.reservation.request.CreateReservationRequest;
 import junsik.reservation.dto.reservation.request.RepresentativeGuestRequest;
 import junsik.reservation.dto.reservation.response.ReservationResponse;
 import junsik.reservation.entity.room.RoomInventory;
 import junsik.reservation.enums.RoomInventoryErrorCode;
 import junsik.reservation.global.exception.BusinessException;
+import junsik.reservation.global.observability.OperationalMeters;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationRetryServiceTest {
@@ -43,10 +47,16 @@ class ReservationRetryServiceTest {
 	private ReservationService reservationService;
 
 	private ReservationRetryService reservationRetryService;
+	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
 	@BeforeEach
 	void setUp() {
-		reservationRetryService = new ReservationRetryService(reservationService);
+		reservationRetryService = new ReservationRetryService(reservationService, new OperationalMeters(registry));
+	}
+
+	@AfterEach
+	void closeRegistry() {
+		registry.close();
 	}
 
 	@Test
@@ -61,6 +71,10 @@ class ReservationRetryServiceTest {
 
 		assertThat(actual).isSameAs(expected);
 		verify(reservationService, times(2)).create(MEMBER_ID, REQUEST);
+		assertThat(meter("transaction", "conflict")).isEqualTo(1);
+		assertThat(meter("transaction", "returned")).isEqualTo(1);
+		assertThat(meter("retry", "started")).isEqualTo(1);
+		assertThat(meter("retry", "exhausted")).isZero();
 	}
 
 	@Test
@@ -72,6 +86,9 @@ class ReservationRetryServiceTest {
 				.isSameAs(conflict);
 		verify(reservationService, times(ReservationRetryService.MAX_ATTEMPTS))
 				.create(MEMBER_ID, REQUEST);
+		assertThat(meter("transaction", "conflict")).isEqualTo(3);
+		assertThat(meter("retry", "started")).isEqualTo(2);
+		assertThat(meter("retry", "exhausted")).isEqualTo(1);
 	}
 
 	@Test
@@ -82,6 +99,12 @@ class ReservationRetryServiceTest {
 		assertThatThrownBy(() -> reservationRetryService.create(MEMBER_ID, REQUEST))
 				.isSameAs(insufficient);
 		verify(reservationService).create(MEMBER_ID, REQUEST);
+		assertThat(meter("transaction", "rejected")).isEqualTo(1);
+		assertThat(meter("retry", "started")).isZero();
+	}
+
+	private double meter(String suffix, String outcome) {
+		return count(registry, "reservation.creation." + suffix, "outcome", outcome);
 	}
 
 	private ObjectOptimisticLockingFailureException optimisticConflict() {
