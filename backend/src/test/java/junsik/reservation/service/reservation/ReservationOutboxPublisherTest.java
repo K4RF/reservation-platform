@@ -3,6 +3,12 @@ package junsik.reservation.service.reservation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import junsik.reservation.global.observability.EventMeters;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -36,6 +42,7 @@ class ReservationOutboxPublisherTest {
 	private ReservationOutboxEventSerializer serializer;
 	private KafkaReservationEventProducer producer;
 	private ReservationOutboxPublisher publisher;
+	private final EventMeters meters = mock(EventMeters.class);
 	private ReservationCreatedEvent event;
 	private ReservationOutboxEvent outboxEvent;
 
@@ -55,7 +62,7 @@ class ReservationOutboxPublisherTest {
 						50,
 						Duration.ofSeconds(5)
 				),
-				Clock.fixed(PUBLISH_TIME, ZoneOffset.UTC)
+				Clock.fixed(PUBLISH_TIME, ZoneOffset.UTC), meters
 		);
 		event = createdEvent();
 		outboxEvent = ReservationOutboxEvent.create(event, "{\"event\":\"created\"}");
@@ -94,6 +101,37 @@ class ReservationOutboxPublisherTest {
 		assertThat(outboxEvent.getPublishedAt()).isNull();
 		assertThat(outboxEvent.getPublishAttempts()).isOne();
 		assertThat(outboxEvent.getLastError()).contains("broker unavailable");
+		verify(meters).count("outbox.publication", "error", 1);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void acknowledgesBeforeRecordingTheActualTransactionOutcome(boolean commit) {
+		var ack = successfulResult();
+		given(producer.send(event)).willReturn(CompletableFuture.completedFuture(ack));
+		TransactionSynchronizationManager.initSynchronization();
+		try {
+			assertThat(publisher.publishPendingBatch()).isOne();
+			verify(meters).age("outbox.record.to.ack", event.metadata().occurredAt(), PUBLISH_TIME);
+			org.mockito.Mockito.verify(meters, org.mockito.Mockito.never()).count("outbox.published.rows", "commit", 1);
+			TransactionSynchronizationManager.getSynchronizations().forEach(s -> s.afterCompletion(
+					commit ? TransactionSynchronization.STATUS_COMMITTED : TransactionSynchronization.STATUS_ROLLED_BACK));
+			verify(meters).count("outbox.published.rows", commit ? "commit" : "rollback", 1);
+		} finally {
+			TransactionSynchronizationManager.clearSynchronization();
+		}
+	}
+
+	@Test
+	void timeoutIsNotAnObservedAck() throws Exception {
+		@SuppressWarnings("unchecked")
+		CompletableFuture<SendResult<Object, Object>> future = mock(CompletableFuture.class);
+		given(producer.send(event)).willReturn(future);
+		given(future.get(5000, java.util.concurrent.TimeUnit.MILLISECONDS)).willThrow(new java.util.concurrent.TimeoutException());
+		assertThat(publisher.publishPendingBatch()).isZero();
+		verify(meters).elapsed(org.mockito.ArgumentMatchers.eq("outbox.send"), org.mockito.ArgumentMatchers.eq("error"),
+				org.mockito.ArgumentMatchers.anyLong());
+		assertThat(outboxEvent.getStatus()).isEqualTo(ReservationOutboxStatus.PENDING);
 	}
 
 	@Test
