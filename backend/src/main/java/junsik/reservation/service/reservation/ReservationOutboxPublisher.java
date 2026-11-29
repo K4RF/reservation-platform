@@ -7,21 +7,22 @@ import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import junsik.reservation.config.ReservationOutboxProperties;
-import junsik.reservation.global.observability.EventMeters;
 import junsik.reservation.entity.reservation.ReservationOutboxEvent;
 import junsik.reservation.enums.ReservationOutboxStatus;
 import junsik.reservation.event.reservation.KafkaReservationEventProducer;
 import junsik.reservation.event.reservation.ReservationEvent;
 import junsik.reservation.event.reservation.ReservationOutboxEventSerializer;
+import junsik.reservation.global.observability.EventMeters;
+import junsik.reservation.global.observability.RequestLogs;
 import junsik.reservation.repository.ReservationOutboxEventRepository;
 
 @Service
@@ -35,7 +36,6 @@ import junsik.reservation.repository.ReservationOutboxEventRepository;
 )
 public class ReservationOutboxPublisher {
 
-	private static final Logger log = LoggerFactory.getLogger(ReservationOutboxPublisher.class);
 	private static final Logger measurement = LoggerFactory.getLogger("reservation.lifecycle.measurement");
 
 	private final ReservationOutboxEventRepository outboxEventRepository;
@@ -108,9 +108,8 @@ public class ReservationOutboxPublisher {
 			);
 			long start = System.nanoTime();
 			boolean acknowledged = false;
-			SendResult<Object, Object> result;
 			try {
-				result = producer.send(event).get(properties.publishTimeout().toMillis(), TimeUnit.MILLISECONDS);
+				producer.send(event).get(properties.publishTimeout().toMillis(), TimeUnit.MILLISECONDS);
 				acknowledged = true;
 			} finally {
 				meters.elapsed("outbox.send", acknowledged ? "ack" : "error", start);
@@ -120,15 +119,7 @@ public class ReservationOutboxPublisher {
 			}
 			outboxEvent.markPublished(Instant.now(clock));
 			meters.age("outbox.record.to.ack", outboxEvent.getCreatedAt(), outboxEvent.getPublishedAt());
-			log.info(
-					"Reservation Outbox event published: eventId={}, eventType={}, reservationId={}, topic={}, partition={}, offset={}",
-					outboxEvent.getEventId(),
-					outboxEvent.getEventType(),
-					outboxEvent.getAggregateId(),
-					result.getRecordMetadata().topic(),
-					result.getRecordMetadata().partition(),
-					result.getRecordMetadata().offset()
-			);
+			RequestLogs.event(Level.INFO, "outbox.send", "ack", outboxEvent.getEventId(), outboxEvent.getEventType().name());
 			return true;
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
@@ -146,13 +137,6 @@ public class ReservationOutboxPublisher {
 				? exception.getClass().getSimpleName()
 				: exception.getClass().getSimpleName() + ": " + exception.getMessage();
 		outboxEvent.recordFailure(message);
-		log.error(
-				"Reservation Outbox event publish failed: eventId={}, eventType={}, reservationId={}, attempts={}",
-				outboxEvent.getEventId(),
-				outboxEvent.getEventType(),
-				outboxEvent.getAggregateId(),
-				outboxEvent.getPublishAttempts(),
-				exception
-		);
+		RequestLogs.event(Level.WARN, "outbox.send", "failed", outboxEvent.getEventId(), outboxEvent.getEventType().name());
 	}
 }

@@ -157,7 +157,8 @@ export function creationServerMetrics(log) {
   const waits = [], holds = [], tx = [];
   let notOwned = 0, releaseFailed = 0, beyondLease = 0, conflicts = 0, returned = 0, errors = 0;
   let retryAttempts = 0;
-  for (const line of log.split(/\r?\n/)) {
+  for (const raw of log.split(/\r?\n/)) {
+    const line = raw.startsWith("{") ? JSON.parse(raw).message ?? "" : raw;
     const l = /LOAD_CREATION_LOCK waitNs=(\d+) acquired=(true|false) holdNs=(\d+) owned=(true|false) released=(true|false)\s*$/.exec(line);
     if (l) {
       waits.push(Number(l[1]));

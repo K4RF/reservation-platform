@@ -1,13 +1,13 @@
 package junsik.reservation.event.reservation.consumer;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 import junsik.reservation.event.reservation.ReservationEvent;
+import junsik.reservation.global.observability.RequestLogs;
 import junsik.reservation.service.reservation.ReservationEventIdempotencyService;
 import junsik.reservation.service.reservation.ReservationEventProcessingResult;
 
@@ -18,8 +18,6 @@ import junsik.reservation.service.reservation.ReservationEventProcessingResult;
 		matchIfMissing = true
 )
 public class ReservationEventConsumer {
-
-	private static final Logger log = LoggerFactory.getLogger(ReservationEventConsumer.class);
 
 	private final ReservationEventIdempotencyService idempotencyService;
 
@@ -32,48 +30,19 @@ public class ReservationEventConsumer {
 			groupId = "${spring.kafka.consumer.group-id}"
 	)
 	public void consume(ConsumerRecord<String, ReservationEvent> record) {
+		try (var scope = RequestLogs.scope(null)) { process(record); }
+	}
+
+	private void process(ConsumerRecord<String, ReservationEvent> record) {
 		ReservationEvent event = record.value();
 		if (event == null) {
 			throw new IllegalArgumentException("event must not be null");
 		}
 		validateKey(record.key(), event);
-		log.info(
-				"Reservation event received: eventId={}, eventType={}, reservationId={}, topic={}, partition={}, offset={}",
-				event.metadata().eventId(),
-				event.metadata().eventType(),
-				event.metadata().aggregateId(),
-				record.topic(),
-				record.partition(),
-				record.offset()
-		);
-
-		try {
-			ReservationEventProcessingResult result = idempotencyService.process(event);
-			if (result == ReservationEventProcessingResult.DUPLICATE) {
-				log.info(
-						"Duplicate reservation event skipped: eventId={}, eventType={}, reservationId={}",
-						event.metadata().eventId(),
-						event.metadata().eventType(),
-						event.metadata().aggregateId()
-				);
-				return;
-			}
-			log.info(
-					"Reservation event processed: eventId={}, eventType={}, reservationId={}",
-					event.metadata().eventId(),
-					event.metadata().eventType(),
-					event.metadata().aggregateId()
-			);
-		} catch (RuntimeException exception) {
-			log.error(
-					"Reservation event processing failed: eventId={}, eventType={}, reservationId={}",
-					event.metadata().eventId(),
-					event.metadata().eventType(),
-					event.metadata().aggregateId(),
-					exception
-			);
-			throw exception;
-		}
+		ReservationEventProcessingResult result = idempotencyService.process(event);
+		RequestLogs.event(Level.INFO, "consumer.process",
+				result == ReservationEventProcessingResult.DUPLICATE ? "duplicate" : "processed",
+				event.metadata().eventId(), event.metadata().eventType().name());
 	}
 
 	private void validateKey(String key, ReservationEvent event) {

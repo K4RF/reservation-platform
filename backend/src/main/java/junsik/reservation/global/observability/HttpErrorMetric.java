@@ -31,6 +31,7 @@ public final class HttpErrorMetric {
 
 	public static void record(HttpServletRequest request, ErrorCode code) {
 		if (code instanceof Enum<?> value && ERROR_ENUMS.contains(value.getDeclaringClass())) {
+			request.setAttribute(HttpErrorMetric.class.getName(), code);
 			ServerHttpObservationFilter.findObservationContext(request)
 					.ifPresent(context -> context.put(HttpErrorMetric.class, code));
 		}

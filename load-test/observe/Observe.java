@@ -25,10 +25,12 @@ public class Observe {
             var pool = new ObjectName("com.zaxxer.hikari:type=Pool (ReservationLoad)");
             System.out.printf(java.util.Locale.ROOT,
                 "{\"pid\":%d,\"heapUsedBytes\":%d,\"heapMaxBytes\":%d,\"threads\":%d,\"gcCount\":%d,\"gcTimeMs\":%d,"
-                + "\"pool\":{\"active\":%s,\"idle\":%s,\"total\":%s,\"pending\":%s}}%n",
+                + "\"processCpuNs\":%s,\"allocatedBytes\":%s,\"pool\":{\"active\":%s,\"idle\":%s,\"total\":%s,\"pending\":%s}}%n",
                 pid, memory.getHeapMemoryUsage().getUsed(), memory.getHeapMemoryUsage().getMax(),
                 threads.getThreadCount(), gc.stream().mapToLong(bean -> Math.max(0, bean.getCollectionCount())).sum(),
                 gc.stream().mapToLong(bean -> Math.max(0, bean.getCollectionTime())).sum(),
+                server.getAttribute(new ObjectName("java.lang:type=OperatingSystem"), "ProcessCpuTime"),
+                server.getAttribute(new ObjectName("java.lang:type=Threading"), "TotalThreadAllocatedBytes"),
                 server.getAttribute(pool, "ActiveConnections"), server.getAttribute(pool, "IdleConnections"),
                 server.getAttribute(pool, "TotalConnections"), server.getAttribute(pool, "ThreadsAwaitingConnection"));
         }

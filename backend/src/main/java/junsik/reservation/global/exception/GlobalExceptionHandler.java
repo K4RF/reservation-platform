@@ -5,8 +5,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,6 +13,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -21,18 +21,16 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
-import org.springframework.web.HttpMediaTypeNotSupportedException;
 
-import junsik.reservation.enums.ReservationErrorCode;
 import junsik.reservation.enums.MediaErrorCode;
+import junsik.reservation.enums.ReservationErrorCode;
 import junsik.reservation.enums.RoomInventoryErrorCode;
 import junsik.reservation.global.exception.ErrorResponse.ValidationError;
 import junsik.reservation.global.observability.HttpErrorMetric;
+import junsik.reservation.global.observability.RequestLogs;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
 	public ResponseEntity<ErrorResponse> handleLargeUpload(MaxUploadSizeExceededException exception, HttpServletRequest request) {
@@ -129,7 +127,8 @@ public class GlobalExceptionHandler {
 			Exception exception,
 			HttpServletRequest request
 	) {
-		log.error("Unhandled exception type={}", exception.getClass().getSimpleName());
+		RequestLogs.write(Level.ERROR, "http.exception", "unexpected",
+				b -> b.addKeyValue("causeType", exception.getClass().getSimpleName()).addKeyValue("errorCode", "COMMON_003"));
 		ErrorCode errorCode = CommonErrorCode.INTERNAL_SERVER_ERROR;
 		return errorResponse(errorCode, request);
 	}

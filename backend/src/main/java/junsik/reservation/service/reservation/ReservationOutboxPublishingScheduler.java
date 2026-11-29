@@ -4,6 +4,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import junsik.reservation.global.observability.RequestLogs;
+
 @Component
 @ConditionalOnProperty(
 		name = {
@@ -24,6 +26,6 @@ public class ReservationOutboxPublishingScheduler {
 
 	@Scheduled(fixedDelayString = "${reservation.kafka.outbox.publish-interval:1s}")
 	public void publishPendingEvents() {
-		outboxPublisher.publishPendingBatch();
+		try (var scope = RequestLogs.scope(null)) { outboxPublisher.publishPendingBatch(); }
 	}
 }

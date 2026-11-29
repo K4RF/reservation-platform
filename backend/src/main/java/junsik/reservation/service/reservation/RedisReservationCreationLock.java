@@ -6,22 +6,21 @@ import java.util.function.Supplier;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.RedisException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import junsik.reservation.config.ReservationLockProperties;
 import junsik.reservation.enums.RoomInventoryErrorCode;
 import junsik.reservation.global.exception.BusinessException;
-import junsik.reservation.global.observability.OperationalMeters;
 import junsik.reservation.global.observability.OperationalMeters.Acquire;
 import junsik.reservation.global.observability.OperationalMeters.Release;
+import junsik.reservation.global.observability.OperationalMeters;
+import junsik.reservation.global.observability.RequestLogs;
 
 @Component
 public class RedisReservationCreationLock implements ReservationCreationLock {
 
-	private static final Logger log = LoggerFactory.getLogger(RedisReservationCreationLock.class);
 	private static final String KEY_PREFIX = "reservation:lock:room:";
 
 	private final RedissonClient redissonClient;
@@ -51,7 +50,7 @@ public class RedisReservationCreationLock implements ReservationCreationLock {
 			Thread.currentThread().interrupt();
 			throw new BusinessException(RoomInventoryErrorCode.LOCK_ACQUISITION_FAILED, exception);
 		} catch (RedisException exception) {
-			log.error("Redis reservation lock path failed; causeType={}", exception.getClass().getSimpleName());
+			RequestLogs.write(Level.WARN, "reservation.lock", "redis_failure", b -> b.addKeyValue("errorCode", "INVENTORY_013"));
 			throw new BusinessException(RoomInventoryErrorCode.LOCK_SERVICE_UNAVAILABLE, exception);
 		}
 	}
@@ -81,6 +80,7 @@ public class RedisReservationCreationLock implements ReservationCreationLock {
 			}
 		}
 		if (acquisition == Acquire.TIMEOUT) {
+			RequestLogs.write(Level.WARN, "reservation.lock", "timeout", b -> b.addKeyValue("errorCode", "INVENTORY_012"));
 			throw new BusinessException(RoomInventoryErrorCode.LOCK_ACQUISITION_FAILED);
 		}
 		try {

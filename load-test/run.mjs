@@ -408,9 +408,30 @@ async function finishLifecycle(run, m, { first, previous, offsets, pre, code, me
   const current = lifecycleSnapshot(run, first, mode);
   const reconciled = reconcileLifecycle({ mode, first, previous, current, events, ledger, summary, roomMode: m.room });
   report("lifecycle-reconciliation.json", reconciled);
-  const timings = !lifecycleReadOnly(mode) && lifecycleTimings(run.docker([
+  const log = !lifecycleReadOnly(mode) && run.docker([
     "logs", "--since", m.measurement.startedAt, m.resources.backend,
-  ], { label: "Isolated Outbox observation" }), events);
+  ], { label: "Isolated Outbox observation" });
+  const timings = log && lifecycleTimings(log, events);
+  if (log) {
+    const lines = log.split(/\r?\n/);
+    const stages = new Map();
+    for (const line of lines) {
+      if (!line.startsWith("{")) continue;
+      const { operation, outcome, correlationId, eventId } = JSON.parse(line);
+      if (!eventId) continue;
+      const seen = stages.get(eventId) ?? new Set();
+      if (operation === "outbox.record" && outcome === "commit" && correlationId) seen.add("http");
+      if (operation === "outbox.send" && outcome === "ack" && !correlationId) seen.add("ack");
+      if (operation === "consumer.process" && outcome === "processed" && !correlationId) seen.add("consumer");
+      stages.set(eventId, seen);
+    }
+    const linked = events.filter(e => stages.get(e.eventId)?.size === 3).length;
+    report("logging.json", { bytes: Buffer.byteLength(log), lines: lines.length,
+      warningOrErrorLines: lines.filter(line => /\b(WARN|ERROR)\b/.test(line)).length,
+      events: events.length, linked });
+    if (lines.some(line => line.startsWith("{")) && linked !== events.length)
+      throw new Error("Incomplete HTTP/Outbox/consumer event log bridge; do not replay writes");
+  }
   if (timings) report("lifecycle-timings.json", timings);
   if (measureError || drainError) throw measureError ?? drainError;
   if (!summary || reconciled.errors.length) throw new Error("Lifecycle reconciliation failed; inspect scoped artifacts, never retry writes");

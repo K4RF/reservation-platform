@@ -1,7 +1,6 @@
 package junsik.reservation.service.reservation;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -9,16 +8,15 @@ import org.springframework.stereotype.Service;
 import junsik.reservation.dto.reservation.request.CreateReservationRequest;
 import junsik.reservation.dto.reservation.response.ReservationResponse;
 import junsik.reservation.global.exception.BusinessException;
-import junsik.reservation.global.observability.OperationalMeters;
 import junsik.reservation.global.observability.OperationalMeters.Attempt;
 import junsik.reservation.global.observability.OperationalMeters.Retry;
+import junsik.reservation.global.observability.OperationalMeters;
+import junsik.reservation.global.observability.RequestLogs;
 
 @Service
 public class ReservationRetryService implements ReservationCreator {
 
 	static final int MAX_ATTEMPTS = 3;
-
-	private static final Logger log = LoggerFactory.getLogger(ReservationRetryService.class);
 
 	private final ReservationService reservationService;
 	private final OperationalMeters meters;
@@ -51,11 +49,8 @@ public class ReservationRetryService implements ReservationCreator {
 					meters.retry(Retry.EXHAUSTED);
 					throw exception;
 				}
-				log.warn(
-						"Reservation inventory conflict. Retrying with a new transaction: attempt={}/{}",
-						attempt + 1,
-						MAX_ATTEMPTS
-				);
+				int next = attempt + 1;
+				RequestLogs.write(Level.WARN, "reservation.create", "retry", b -> b.addKeyValue("attempt", next));
 			} catch (BusinessException rejection) {
 				if (rejection.getErrorCode().getStatus().is4xxClientError()) outcome = Attempt.REJECTED;
 				throw rejection;
