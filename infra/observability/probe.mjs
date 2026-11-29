@@ -56,22 +56,27 @@ export async function monitoringProbe({ scrape, grafana, mysql = false }, fetchI
       source.uid !== "reservation-prometheus" || source.type !== "prometheus" || source.url !== prom ||
       sourceHealth.status !== "OK")
     throw new Error("Monitoring evidence is missing, stale or unhealthy");
-  let database, operational;
+  let database, operational, pendingPeak;
   if (mysql) {
     const expression = '{job="reservation",instance="backend:9091",__name__=~"reservation_mysql_.*|hikaricp_connections.*|reservation_db_read_seconds_.*"}';
     const body = await (await get(prom, "/api/v1/query?query=" + encodeURIComponent(expression))).json();
     if (body?.status !== "success" || body.data?.resultType !== "vector" || !Array.isArray(body.data.result))
       throw new Error("Database evidence unavailable");
     database = mysqlEvidence(body.data.result, now() / 1000);
-    const appMetrics = '{job="reservation",instance="backend:9091",__name__=~"reservation_cache_.*|reservation_creation_.*"}';
+    const appMetrics = '{job="reservation",instance="backend:9091",__name__=~"reservation_(cache|creation|consumer|outbox)_.*|kafka_producer_record_send_total|kafka_consumer_fetch_manager_records_consumed_total|spring_kafka_(listener|template)_seconds_count"}';
     const app = await (await get(prom, "/api/v1/query?query=" + encodeURIComponent(appMetrics))).json();
     if (app?.status !== "success" || app.data?.resultType !== "vector" || !Array.isArray(app.data.result))
       throw new Error("Operational snapshot unavailable");
     operational = operationalEvidence(app.data.result);
+    // A short fault can drain before the final instant query. This is a sampled peak, not a watermark.
+    const peak = await (await get(prom, "/api/v1/query?query=" + encodeURIComponent(
+      "max_over_time(reservation_outbox_pending" + selector + "[5m])"))).json();
+    const value = peak.data?.result?.[0]?.value?.[1];
+    pendingPeak = typeof value === "string" && Number.isFinite(Number(value)) ? Number(value) : null;
   }
   return { up, durationSeconds, samples, lastSuccessfulScrape: new Date(lastSuccess * 1000).toISOString(),
     health: { live, ready, aggregate }, datasource: { uid: source.uid, healthy: true },
-    ...(database && { database, operational }) };
+    ...(database && { database, operational, pendingPeak }) };
 }
 
 export function operationalEvidence(rows) {
@@ -80,6 +85,23 @@ export function operationalEvidence(rows) {
   const wait = ["acquired", "timeout", "interrupted", "redis_failure", "failure"];
   const hold = ["released", "ownership_lost", "redis_failure", "failure"];
   const definitions = {
+    reservation_outbox_pending: {}, reservation_outbox_oldest_age_seconds: {},
+    reservation_outbox_last_success_timestamp_seconds: {}, reservation_consumer_lag_last_success_timestamp_seconds: {},
+    reservation_consumer_committed_lag: { partition: Array.from({ length: 16 }, (_, i) => String(i)) },
+    reservation_outbox_poll_seconds_count: { outcome: ["commit", "rollback", "unknown"] },
+    reservation_outbox_batch_rows_count: {}, reservation_outbox_batch_rows_sum: {},
+    reservation_outbox_publication_total: { outcome: ["attempt", "error"] },
+    reservation_outbox_published_rows_total: { outcome: ["commit", "rollback", "unknown"] },
+    reservation_outbox_send_seconds_count: { outcome: ["ack", "error"] },
+    reservation_outbox_record_to_ack_seconds_count: {}, reservation_consumer_event_age_seconds_count: {},
+    reservation_consumer_handler_seconds_count: { outcome: ["returned", "failure"] },
+    reservation_consumer_processing_seconds_count: { outcome: ["processed", "duplicate", "failure"] },
+    reservation_consumer_ledger_total: { outcome: ["commit"] },
+    reservation_consumer_delivery_failure_total: { outcome: ["first", "redelivery"] },
+    reservation_consumer_retry_total: { outcome: ["scheduled"] },
+    reservation_consumer_dlt_total: { outcome: ["attempt", "recovered", "failure"] },
+    kafka_producer_record_send_total: {}, kafka_consumer_fetch_manager_records_consumed_total: {},
+    spring_kafka_listener_seconds_count: {}, spring_kafka_template_seconds_count: {},
     reservation_cache_lookup_total: { cache: owns, outcome: ["hit", "miss", "error"] },
     reservation_cache_load_seconds_count: { cache: owns, outcome: success, source: ["miss", "fallback"] },
     reservation_cache_load_seconds_sum: { cache: owns, outcome: success, source: ["miss", "fallback"] },
@@ -105,6 +127,10 @@ export function operationalEvidence(rows) {
     const labels = definitions[name];
     if (!Object.entries(labels).every(([key, allowed]) => allowed.includes(metric[key]))) continue;
     const sample = value?.[1];
+    if (sample === "NaN" && (name.startsWith("reservation_outbox_") || name.startsWith("reservation_consumer_"))) {
+      samples.push({ name, labels: Object.fromEntries(Object.keys(labels).map(key => [key, metric[key]])), value: null });
+      continue;
+    }
     const number = typeof sample === "string" && sample !== "" ? Number(sample) : NaN;
     if (!Number.isFinite(number) || number < 0) throw new Error("Invalid operational sample");
     samples.push({ name, labels: Object.fromEntries(Object.keys(labels).map((key) => [key, metric[key]])), value: number });
