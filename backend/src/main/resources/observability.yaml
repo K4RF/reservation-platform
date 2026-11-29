@@ -4,6 +4,9 @@ reservation:
     scrape-password: ${RESERVATION_SCRAPE_PASSWORD:}
     scrape-password-file: ${RESERVATION_SCRAPE_PASSWORD_FILE:}
     http-histogram: ${RESERVATION_HTTP_HISTOGRAM_ENABLED:true}
+    mysql:
+      enabled: ${RESERVATION_MYSQL_METRICS_ENABLED:false}
+      password-file: ${RESERVATION_MYSQL_METRICS_PASSWORD_FILE:}
 
 management:
   server:

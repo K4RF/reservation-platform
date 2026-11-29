@@ -29,6 +29,7 @@ import junsik.reservation.enums.RoomErrorCode;
 import junsik.reservation.enums.RoomInventorySaleStatus;
 import junsik.reservation.enums.RoomStatus;
 import junsik.reservation.global.exception.BusinessException;
+import junsik.reservation.global.observability.DbReadMetrics;
 import junsik.reservation.repository.AccommodationRepository;
 import junsik.reservation.repository.RoomRepository;
 import junsik.reservation.repository.RoomSpecifications;
@@ -42,17 +43,20 @@ public class RoomService {
 	private final AccommodationRepository accommodationRepository;
 	private final AccommodationBookingPolicyService bookingPolicyService;
 	private final CatalogMediaReadService mediaService;
+	private final DbReadMetrics dbMetrics;
 
 	public RoomService(
 			RoomRepository roomRepository,
 			AccommodationRepository accommodationRepository,
 			AccommodationBookingPolicyService bookingPolicyService,
-			CatalogMediaReadService mediaService
+			CatalogMediaReadService mediaService,
+			DbReadMetrics dbMetrics
 	) {
 		this.roomRepository = roomRepository;
 		this.accommodationRepository = accommodationRepository;
 		this.bookingPolicyService = bookingPolicyService;
 		this.mediaService = mediaService;
+		this.dbMetrics = dbMetrics;
 	}
 
 	@Transactional
@@ -112,7 +116,7 @@ public class RoomService {
 		bookingPolicyService.validateReservationPeriod(accommodation, period);
 
 		PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
-		Page<Room> rooms = roomRepository.findAvailableRooms(
+		Page<Room> rooms = dbMetrics.measure(DbReadMetrics.Operation.STAY_AVAILABILITY, () -> roomRepository.findAvailableRooms(
 				accommodationId,
 				AccommodationStatus.ACTIVE,
 				RoomStatus.ACTIVE,
@@ -122,7 +126,7 @@ public class RoomService {
 				request.guestCount(),
 				period.stayNights(),
 				pageRequest
-		);
+		));
 		return listResponse(rooms);
 	}
 
