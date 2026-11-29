@@ -1,3 +1,11 @@
+logging:
+  structured:
+    format:
+      console: junsik.reservation.global.observability.ReservationLogFormat
+      file: junsik.reservation.global.observability.ReservationLogFormat
+spring:
+  main:
+    banner-mode: "off"
 reservation:
   observability:
     enabled: ${RESERVATION_OBSERVABILITY_ENABLED:false}

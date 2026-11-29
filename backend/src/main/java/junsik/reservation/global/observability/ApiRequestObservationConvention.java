@@ -34,7 +34,7 @@ public final class ApiRequestObservationConvention extends DefaultServerRequestO
 				KeyValue.of("error_code", code));
 	}
 
-	private String route(String pattern, ErrorCode error) {
+	static String route(String pattern, ErrorCode error) {
 		if (pattern != null && pattern.startsWith("/api/v1/") && !pattern.contains("*")) {
 			return pattern;
 		}
