@@ -24,6 +24,7 @@ import junsik.reservation.repository.ReservationOutboxEventRepository;
 @SpringBootTest(properties =
 		"spring.datasource.url=jdbc:h2:mem:reservation-outbox-transaction;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"
 )
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class ReservationOutboxTransactionIntegrationTest {
 
 	@MockitoBean
@@ -63,11 +64,17 @@ class ReservationOutboxTransactionIntegrationTest {
 	}
 
 	@Test
-	void rollsBackTheOutboxEventWhenTheOwningDatabaseTransactionRollsBack() {
-		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-			eventPublisher.publish(createdEvent());
-			status.setRollbackOnly();
-		});
+	void rollsBackTheOutboxEventWhenTheOwningDatabaseTransactionRollsBack(org.springframework.boot.test.system.CapturedOutput logs) {
+		var event = createdEvent();
+		var id = java.util.UUID.randomUUID().toString();
+		try (var scope = junsik.reservation.global.observability.RequestLogs.scope(id)) {
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				eventPublisher.publish(event);
+				status.setRollbackOnly();
+			});
+		}
+		assertThat(logs.getAll().lines().filter(line -> line.contains(event.metadata().eventId().toString())).toList())
+				.singleElement().asString().contains(id, "\"outcome\":\"rollback\"").doesNotContain("RSV-");
 
 		assertThat(outboxEventRepository.count()).isZero();
 	}

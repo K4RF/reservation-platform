@@ -85,6 +85,33 @@ class ManagementSecurityIntegrationTest {
 	}
 
 	@Test
+	void securityAndAdviceReturnTheIdUsedInTheSingleTerminalJsonLog(CapturedOutput logs) throws Exception {
+		String id = java.util.UUID.randomUUID().toString();
+		var denied = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + apiPort
+				+ "/api/v1/reservations?secret=private-query-363")).header("X-Correlation-ID", id)
+				.header("Cookie", "private-cookie-363").GET().build(), HttpResponse.BodyHandlers.ofString());
+		assertThat(denied.statusCode()).isEqualTo(401);
+		assertThat(denied.headers().firstValue("X-Correlation-ID")).contains(id);
+		String token = "Bearer " + jwtTokens.createAccessToken(1L, MemberRole.USER);
+		var failure = get(apiPort, "/api/v1/metric-fixture/failure", token);
+		String assigned = failure.headers().firstValue("X-Correlation-ID").orElseThrow();
+		assertThat(assigned).isNotEqualTo(id);
+		var mapper = new tools.jackson.databind.json.JsonMapper();
+		org.awaitility.Awaitility.await().untilAsserted(() -> {
+			var entries = logs.getAll().lines().filter(line -> line.startsWith("{")).map(mapper::readTree).toList();
+			assertThat(entries.stream().filter(e -> id.equals(e.path("correlationId").asString())
+					&& "http.request".equals(e.path("operation").asString())).toList()).singleElement().satisfies(e -> {
+				assertThat(e.path("route").asString()).isEqualTo("SECURITY");
+				assertThat(e.path("errorCode").asString()).isEqualTo("AUTH_001");
+				assertThat(e.path("timestamp").asString()).endsWith("Z");
+			});
+			assertThat(entries.stream().filter(e -> assigned.equals(e.path("correlationId").asString())
+					&& "http.exception".equals(e.path("operation").asString())).count()).isOne();
+			assertThat(logs.getAll()).doesNotContain("private-cookie-363", "private-query-363", token, "fixture-private-exception");
+		});
+	}
+
+	@Test
 	void countsAndLabelsTheActualApiResponsesAndKeepsDiagnosticsOutOfTheTimer(CapturedOutput logs) throws Exception {
 		String before = scrape();
 		String token = "Bearer " + jwtTokens.createAccessToken(1L, MemberRole.USER);
@@ -123,7 +150,7 @@ class ManagementSecurityIntegrationTest {
 						"jvm_memory_used_bytes", "process_cpu_usage")
 				.doesNotContain("unmapped-private-", "private-query-", "712345", "Synthetic-Private-359",
 						token, email, "fixture-private-exception", "exception=\"", "error=\"", "/actuator/");
-		assertThat(logs.getAll()).contains("Unhandled exception type=IllegalStateException")
+		assertThat(logs.getAll()).contains("\"operation\":\"http.exception\"", "\"causeType\":\"IllegalStateException\"")
 				.doesNotContain(email, "Synthetic-Private-359", "fixture-private-exception", token);
 		String[] created = { "status=\"201\"", "uri=\"/api/v1/members\"" };
 		assertThat(series(after, "_bucket", created)).hasSize(9)
@@ -131,12 +158,20 @@ class ManagementSecurityIntegrationTest {
 	}
 
 	@Test
-	void countsAsyncCompletionAndTimeoutAndContainerErrorDispatchOnlyOnce() throws Exception {
+	void countsAsyncCompletionAndTimeoutAndContainerErrorDispatchOnlyOnce(CapturedOutput logs) throws Exception {
 		String token = "Bearer " + jwtTokens.createAccessToken(1L, MemberRole.USER);
 		String before = scrape();
 		assertThat(get(apiPort, "/api/v1/rooms/metric-fixture-async", null).statusCode()).isEqualTo(200);
-		assertThat(get(apiPort, "/api/v1/metric-fixture/error-dispatch", token).statusCode()).isEqualTo(404);
-		assertThat(get(apiPort, "/api/v1/rooms/metric-fixture-timeout", null).statusCode()).isEqualTo(500);
+		var error = get(apiPort, "/api/v1/metric-fixture/error-dispatch", token);
+		var timeout = get(apiPort, "/api/v1/rooms/metric-fixture-timeout", null);
+		assertThat(error.statusCode()).isEqualTo(404);
+		assertThat(timeout.statusCode()).isEqualTo(500);
+		for (var response : List.of(error, timeout)) {
+			String id = response.headers().firstValue("X-Correlation-ID").orElseThrow();
+			org.awaitility.Awaitility.await().untilAsserted(() -> assertThat(logs.getAll().lines()
+					.filter(line -> line.contains(id) && line.contains("\"operation\":\"http.request\"")).toList())
+					.singleElement().asString().contains(response.uri().getPath(), "\"status\":" + response.statusCode()));
+		}
 		String after = scrape();
 		assertDelta(before, after, 1, "uri=\"/api/v1/rooms/metric-fixture-async\"", "status=\"200\"");
 		assertDelta(before, after, 1, "uri=\"/api/v1/metric-fixture/error-dispatch\"", "status=\"404\"", "error_code=\"UNCLASSIFIED\"");

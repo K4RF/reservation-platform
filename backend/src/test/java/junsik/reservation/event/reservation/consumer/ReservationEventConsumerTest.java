@@ -67,9 +67,14 @@ class ReservationEventConsumerTest {
 		ConsumerRecord<String, junsik.reservation.event.reservation.ReservationEvent> record =
 				new ConsumerRecord<>("reservation.events.v1", 0, 0L, event.partitionKey(), event);
 		RuntimeException failure = new RuntimeException("post-processing failed");
-		doThrow(failure).when(idempotencyService).process(event);
-
-		assertThatThrownBy(() -> consumer.consume(record)).isSameAs(failure);
+		when(idempotencyService.process(event)).thenAnswer(call -> {
+			org.assertj.core.api.Assertions.assertThat(org.slf4j.MDC.get("correlationId")).isNull();
+			throw failure;
+		});
+		try (var scope = junsik.reservation.global.observability.RequestLogs.scope("previous-worker-context")) {
+			assertThatThrownBy(() -> consumer.consume(record)).isSameAs(failure);
+			org.assertj.core.api.Assertions.assertThat(org.slf4j.MDC.get("correlationId")).isEqualTo("previous-worker-context");
+		}
 	}
 
 	private ReservationCreatedEvent createdEvent() {
