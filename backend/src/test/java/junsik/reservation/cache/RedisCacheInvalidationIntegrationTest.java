@@ -2,9 +2,11 @@ package junsik.reservation.cache;
 
 import static junsik.reservation.support.AccommodationFixture.accommodation;
 import static junsik.reservation.support.CatalogMediaFixture.image;
+import static junsik.reservation.support.OperationalMeterTestConfiguration.count;
 import static junsik.reservation.support.RoomFixture.room;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -19,10 +21,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import junsik.reservation.config.RedisCacheConfig;
 import junsik.reservation.dto.accommodation.request.UpdateAccommodationStatusRequest;
 import junsik.reservation.dto.room.request.UpdateRoomStatusRequest;
@@ -40,13 +44,18 @@ import junsik.reservation.service.accommodation.AccommodationService;
 import junsik.reservation.service.room.RoomService;
 import junsik.reservation.service.media.CatalogMediaCacheEviction;
 import junsik.reservation.support.RedisIntegrationTestSupport;
+import junsik.reservation.support.OperationalMeterTestConfiguration;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(properties = {
 		"reservation.cache.enabled=true",
 		"reservation.cache.detail-ttl=10m"
 })
+@Import(OperationalMeterTestConfiguration.class)
 class RedisCacheInvalidationIntegrationTest extends RedisIntegrationTestSupport {
+
+	@Autowired
+	private SimpleMeterRegistry operationalRegistry;
 
 	@Autowired
 	private AccommodationService accommodationService;
@@ -130,6 +139,8 @@ class RedisCacheInvalidationIntegrationTest extends RedisIntegrationTestSupport 
 	@Test
 	void defersMultipleCacheEvictionsUntilTransactionCommit() {
 		CachedFixture fixture = createCachedFixture();
+		double attempted = evictions("attempt");
+		double succeeded = evictions("success");
 
 		transactionTemplate.executeWithoutResult(status -> {
 			accommodationService.updateStatus(
@@ -143,10 +154,13 @@ class RedisCacheInvalidationIntegrationTest extends RedisIntegrationTestSupport 
 
 			assertThat(redisTemplate.hasKey(fixture.accommodationCacheKey())).isTrue();
 			assertThat(redisTemplate.hasKey(fixture.roomCacheKey())).isTrue();
+			assertThat(evictions("attempt")).isEqualTo(attempted);
 		});
 
 		assertKeyEventuallyAbsent(fixture.accommodationCacheKey());
 		assertKeyEventuallyAbsent(fixture.roomCacheKey());
+		assertThat(evictions("attempt") - attempted).isEqualTo(2);
+		await().atMost(Duration.ofSeconds(4)).untilAsserted(() -> assertThat(evictions("success") - succeeded).isEqualTo(2));
 		entityManager.clear();
 		assertThat(accommodationService.getById(fixture.accommodationId()).status())
 				.isEqualTo(AccommodationStatus.INACTIVE);
@@ -156,6 +170,7 @@ class RedisCacheInvalidationIntegrationTest extends RedisIntegrationTestSupport 
 	@Test
 	void keepsDatabaseAndCacheValuesWhenTransactionRollsBack() {
 		CachedFixture fixture = createCachedFixture();
+		double attempted = evictions("attempt");
 
 		assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
 			accommodationService.updateStatus(
@@ -171,6 +186,7 @@ class RedisCacheInvalidationIntegrationTest extends RedisIntegrationTestSupport 
 
 		assertThat(redisTemplate.hasKey(fixture.accommodationCacheKey())).isTrue();
 		assertThat(redisTemplate.hasKey(fixture.roomCacheKey())).isTrue();
+		assertThat(evictions("attempt")).isEqualTo(attempted);
 		entityManager.clear();
 		assertThat(accommodationService.getById(fixture.accommodationId()).status())
 				.isEqualTo(AccommodationStatus.ACTIVE);
@@ -179,6 +195,13 @@ class RedisCacheInvalidationIntegrationTest extends RedisIntegrationTestSupport 
 				.isEqualTo(AccommodationStatus.ACTIVE);
 		assertThat(roomRepository.findById(fixture.roomId()).orElseThrow().getStatus())
 				.isEqualTo(RoomStatus.ACTIVE);
+	}
+
+	private double evictions(String outcome) {
+		return count(operationalRegistry, "reservation.cache.eviction", "cache",
+				RedisCacheConfig.ACCOMMODATION_DETAIL_CACHE, "outcome", outcome)
+				+ count(operationalRegistry, "reservation.cache.eviction", "cache",
+						RedisCacheConfig.ROOM_DETAIL_CACHE, "outcome", outcome);
 	}
 
 	@Test

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static junsik.reservation.support.OperationalMeterTestConfiguration.count;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
@@ -19,9 +20,12 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.RedisException;
 
+import io.micrometer.core.instrument.config.MeterFilter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import junsik.reservation.config.ReservationLockProperties;
 import junsik.reservation.enums.RoomInventoryErrorCode;
 import junsik.reservation.global.exception.BusinessException;
+import junsik.reservation.global.observability.OperationalMeters;
 
 @ExtendWith(MockitoExtension.class)
 class RedisReservationCreationLockTest {
@@ -37,6 +41,7 @@ class RedisReservationCreationLockTest {
 	private RLock lock;
 
 	private RedisReservationCreationLock creationLock;
+	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
 	@BeforeEach
 	void setUp() {
@@ -44,13 +49,14 @@ class RedisReservationCreationLockTest {
 				Duration.ofMillis(WAIT_MILLIS),
 				Duration.ofSeconds(30)
 		);
-		creationLock = new RedisReservationCreationLock(redissonClient, properties);
+		creationLock = new RedisReservationCreationLock(redissonClient, properties, new OperationalMeters(registry));
 		when(redissonClient.getLock("reservation:lock:room:{7}")).thenReturn(lock);
 	}
 
 	@AfterEach
 	void clearInterruptedFlag() {
 		Thread.interrupted();
+		registry.close();
 	}
 
 	@Test
@@ -62,6 +68,8 @@ class RedisReservationCreationLockTest {
 
 		assertThat(result).isEqualTo("completed");
 		verify(lock).unlock();
+		assertThat(waitCount("acquired")).isEqualTo(1);
+		assertThat(holdCount("released")).isEqualTo(1);
 	}
 
 	@Test
@@ -84,6 +92,8 @@ class RedisReservationCreationLockTest {
 		assertThat(creationLock.execute(ROOM_ID, () -> "completed"))
 				.isEqualTo("completed");
 		verify(lock, never()).unlock();
+		assertThat(waitCount("acquired")).isEqualTo(1);
+		assertThat(holdCount("ownership_lost")).isEqualTo(1);
 	}
 
 	@Test
@@ -92,6 +102,8 @@ class RedisReservationCreationLockTest {
 
 		assertLockAcquisitionFailure();
 		verify(lock, never()).unlock();
+		assertThat(waitCount("timeout")).isEqualTo(1);
+		assertThat(holdCount("released")).isZero();
 	}
 
 	@Test
@@ -102,6 +114,7 @@ class RedisReservationCreationLockTest {
 		assertLockAcquisitionFailure();
 		assertThat(Thread.currentThread().isInterrupted()).isTrue();
 		verify(lock, never()).unlock();
+		assertThat(waitCount("interrupted")).isEqualTo(1);
 	}
 
 	@Test
@@ -111,6 +124,7 @@ class RedisReservationCreationLockTest {
 
 		assertLockServiceUnavailable(failure);
 		verify(lock, never()).unlock();
+		assertThat(waitCount("redis_failure")).isEqualTo(1);
 	}
 
 	@Test
@@ -121,6 +135,31 @@ class RedisReservationCreationLockTest {
 
 		assertLockServiceUnavailable(failure);
 		verify(lock, never()).unlock();
+		assertThat(waitCount("acquired")).isEqualTo(1);
+		assertThat(waitCount("redis_failure")).isZero();
+		assertThat(holdCount("redis_failure")).isEqualTo(1);
+	}
+
+	@Test
+	void recordingFailureCannotChangeTheResponseOrSuppressOwnerUnlock() throws InterruptedException {
+		registry.config().meterFilter(new MeterFilter() {
+			@Override
+			public io.micrometer.core.instrument.Meter.Id map(io.micrometer.core.instrument.Meter.Id id) {
+				throw new IllegalStateException("synthetic registry failure");
+			}
+		});
+		when(lock.tryLock(WAIT_MILLIS, LEASE_MILLIS, TimeUnit.MILLISECONDS)).thenReturn(true);
+		when(lock.isHeldByCurrentThread()).thenReturn(true);
+		assertThat(creationLock.execute(ROOM_ID, () -> "completed")).isEqualTo("completed");
+		verify(lock).unlock();
+	}
+
+	private double waitCount(String outcome) {
+		return count(registry, "reservation.creation.lock.wait", "outcome", outcome);
+	}
+
+	private double holdCount(String outcome) {
+		return count(registry, "reservation.creation.lock.hold", "outcome", outcome);
 	}
 
 	private void assertLockAcquisitionFailure() {

@@ -2,9 +2,13 @@ package junsik.reservation.service.reservation;
 
 import static junsik.reservation.support.AccommodationFixture.accommodation;
 import static junsik.reservation.support.MemberFixture.member;
+import static junsik.reservation.support.OperationalMeterTestConfiguration.count;
 import static junsik.reservation.support.RoomFixture.room;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -25,9 +29,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import junsik.reservation.config.ReservationLockProperties;
 import junsik.reservation.dto.reservation.request.CreateReservationRequest;
 import junsik.reservation.dto.reservation.request.RepresentativeGuestRequest;
@@ -38,12 +47,15 @@ import junsik.reservation.entity.room.RoomInventory;
 import junsik.reservation.enums.RoomErrorCode;
 import junsik.reservation.enums.RoomInventoryErrorCode;
 import junsik.reservation.global.exception.BusinessException;
+import junsik.reservation.global.observability.OperationalMeters;
 import junsik.reservation.repository.AccommodationRepository;
 import junsik.reservation.repository.MemberRepository;
 import junsik.reservation.repository.RoomInventoryRepository;
 import junsik.reservation.repository.RoomRepository;
 import junsik.reservation.support.MySqlRedisIntegrationTestSupport;
+import junsik.reservation.support.OperationalMeterTestConfiguration;
 
+@Import(OperationalMeterTestConfiguration.class)
 class ReservationDistributedLockIntegrationTest extends MySqlRedisIntegrationTestSupport {
 
 	private static final int CONCURRENT_REQUESTS = 10;
@@ -77,6 +89,12 @@ class ReservationDistributedLockIntegrationTest extends MySqlRedisIntegrationTes
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
+	@Autowired
+	private SimpleMeterRegistry operationalRegistry;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
 	private ExecutorService executor;
 	private Member member;
 	private Room room;
@@ -97,6 +115,58 @@ class ReservationDistributedLockIntegrationTest extends MySqlRedisIntegrationTes
 	void tearDown() throws InterruptedException {
 		executor.shutdownNow();
 		executor.awaitTermination(10, TimeUnit.SECONDS);
+	}
+
+	@Test
+	void preservesTheCommittedDatabaseOutcomeWhenRedisReleaseFails() throws Exception {
+		var client = mock(RedissonClient.class);
+		var lock = mock(RLock.class);
+		var meters = new OperationalMeters(operationalRegistry);
+		var failingRelease = new RedisReservationCreationLock(client,
+				new ReservationLockProperties(Duration.ofSeconds(3), Duration.ofSeconds(30)), meters);
+		when(client.getLock(failingRelease.keyFor(room.getId()))).thenReturn(lock);
+		when(lock.tryLock(3000, 30000, TimeUnit.MILLISECONDS)).thenReturn(true);
+		when(lock.isHeldByCurrentThread()).thenReturn(true);
+		doThrow(new RedisException("synthetic release transport failure")).when(lock).unlock();
+		var coordinator = new ReservationCreationCoordinator(failingRelease, reservationRetryService, meters);
+		double committed = count(operationalRegistry, "reservation.creation.commit");
+		double releaseErrors = count(operationalRegistry, "reservation.creation.result", "outcome", "committed_with_release_error");
+		double systemFailures = count(operationalRegistry, "reservation.creation.result", "outcome", "system_failure");
+
+		assertThatThrownBy(() -> coordinator.create(member.getId(), request(room.getId())))
+				.isInstanceOf(BusinessException.class)
+				.satisfies(failure -> assertThat(((BusinessException) failure).getErrorCode())
+						.isEqualTo(RoomInventoryErrorCode.LOCK_SERVICE_UNAVAILABLE));
+
+		assertThat(confirmedReservationCount()).isOne();
+		assertThat(reservedQuantity()).isOne();
+		assertThat(outboxCount()).isOne();
+		assertThat(count(operationalRegistry, "reservation.creation.commit") - committed).isEqualTo(1);
+		assertThat(count(operationalRegistry, "reservation.creation.result", "outcome", "committed_with_release_error") - releaseErrors)
+				.isEqualTo(1);
+		assertThat(count(operationalRegistry, "reservation.creation.result", "outcome", "system_failure"))
+				.isEqualTo(systemFailures);
+	}
+
+	@Test
+	void doesNotClaimCommitWhenAnOuterTransactionRollsBack() {
+		double committed = count(operationalRegistry, "reservation.creation.commit");
+		double pending = count(operationalRegistry, "reservation.creation.result", "outcome", "pending_transaction");
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			reservationCreationCoordinator.create(member.getId(), request(room.getId()));
+			assertThat(count(operationalRegistry, "reservation.creation.commit")).isEqualTo(committed);
+			status.setRollbackOnly();
+		});
+		assertThat(confirmedReservationCount()).isZero();
+		assertThat(reservedQuantity()).isZero();
+		assertThat(outboxCount()).isZero();
+		assertThat(count(operationalRegistry, "reservation.creation.commit")).isEqualTo(committed);
+		assertThat(count(operationalRegistry, "reservation.creation.result", "outcome", "pending_transaction") - pending).isEqualTo(1);
+	}
+
+	private Long outboxCount() {
+		return jdbcTemplate.queryForObject("select count(*) from reservation_outbox_events e join reservations r "
+				+ "on e.aggregate_id = r.id where r.room_id = ?", Long.class, room.getId());
 	}
 
 	@Test
