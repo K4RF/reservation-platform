@@ -127,6 +127,8 @@ publish the management listener or attach an external collector.
 For #359 use the existing HTTP Timer and label/bucket budget in
 `docs/observability/http-jvm-metrics.md`. Keep management traffic, client
 transport failures and committed business outcomes separate.
+For #360 see `docs/observability/mysql-hikari.md`. Do not add synchronous SQL
+to scrape or reuse the application's pool or database credentials for collection.
 
 ## Frontend Design References
 

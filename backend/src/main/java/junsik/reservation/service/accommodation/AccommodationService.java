@@ -25,6 +25,7 @@ import junsik.reservation.dto.media.response.MediaResponse;
 import junsik.reservation.entity.accommodation.Accommodation;
 import junsik.reservation.enums.AccommodationErrorCode;
 import junsik.reservation.global.exception.BusinessException;
+import junsik.reservation.global.observability.DbReadMetrics;
 import junsik.reservation.repository.AccommodationRepository;
 import junsik.reservation.repository.AccommodationSpecifications;
 import junsik.reservation.service.media.CatalogMediaReadService;
@@ -35,15 +36,18 @@ public class AccommodationService {
 	private final AccommodationRepository accommodationRepository;
 	private final AccommodationBookingPolicyService bookingPolicyService;
 	private final CatalogMediaReadService mediaService;
+	private final DbReadMetrics dbMetrics;
 
 	public AccommodationService(
 			AccommodationRepository accommodationRepository,
 			AccommodationBookingPolicyService bookingPolicyService,
-			CatalogMediaReadService mediaService
+			CatalogMediaReadService mediaService,
+			DbReadMetrics dbMetrics
 	) {
 		this.accommodationRepository = accommodationRepository;
 		this.bookingPolicyService = bookingPolicyService;
 		this.mediaService = mediaService;
+		this.dbMetrics = dbMetrics;
 	}
 
 	@Transactional
@@ -81,11 +85,13 @@ public class AccommodationService {
 						timeZone -> timeZone,
 						timeZone -> bookingPolicyService.today(ZoneId.of(timeZone))
 				));
-		Page<Accommodation> accommodations = accommodationRepository
+		var operation = request.checkInDate() == null
+				? DbReadMetrics.Operation.CATALOG_SEARCH : DbReadMetrics.Operation.CATALOG_SEARCH_DATED;
+		Page<Accommodation> accommodations = dbMetrics.measure(operation, () -> accommodationRepository
 				.findAll(AccommodationSpecifications.withFilters(
 						request,
 						todayByTimeZone
-				), pageRequest);
+				), pageRequest));
 		Map<Long, List<MediaResponse>> images = mediaService.accommodationImages(
 				accommodations.getContent().stream().map(Accommodation::getId).toList(), 1);
 		return PageResponse.from(accommodations.map(accommodation -> AccommodationResponse.from(

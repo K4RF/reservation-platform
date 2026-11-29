@@ -9,10 +9,17 @@ services:
       RESERVATION_OBSERVABILITY_ADDRESS: "0.0.0.0"
       RESERVATION_HTTP_HISTOGRAM_ENABLED: ${LOAD_HTTP_HISTOGRAM:-true}
       RESERVATION_SCRAPE_PASSWORD_FILE: /run/monitoring/scrape.secret
+      RESERVATION_MYSQL_METRICS_ENABLED: "true"
+      RESERVATION_MYSQL_METRICS_PASSWORD_FILE: /run/monitoring/mysql.secret
     volumes:
       - type: bind
         source: ${LOAD_SCRAPE_FILE:?}
         target: /run/monitoring/scrape.secret
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${LOAD_MYSQL_METRICS_FILE:?}
+        target: /run/monitoring/mysql.secret
         read_only: true
         bind: { create_host_path: false }
   prometheus:

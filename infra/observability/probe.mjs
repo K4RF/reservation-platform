@@ -1,6 +1,6 @@
 // Runs inside the owned fixture container with private credentials over stdin.
 // No target arguments, raw responses, credential output or backend replay.
-export async function monitoringProbe({ scrape, grafana }, fetchImpl = fetch, now = Date.now) {
+export async function monitoringProbe({ scrape, grafana, mysql = false }, fetchImpl = fetch, now = Date.now) {
   const basic = (user, password) => "Basic " + Buffer.from(user + ":" + password).toString("base64");
   const api = "http://backend:8080";
   const management = "http://backend:9091";
@@ -56,6 +56,48 @@ export async function monitoringProbe({ scrape, grafana }, fetchImpl = fetch, no
       source.uid !== "reservation-prometheus" || source.type !== "prometheus" || source.url !== prom ||
       sourceHealth.status !== "OK")
     throw new Error("Monitoring evidence is missing, stale or unhealthy");
+  let database;
+  if (mysql) {
+    const expression = '{job="reservation",instance="backend:9091",__name__=~"reservation_mysql_.*|hikaricp_connections.*|reservation_db_read_seconds_.*"}';
+    const body = await (await get(prom, "/api/v1/query?query=" + encodeURIComponent(expression))).json();
+    if (body?.status !== "success" || body.data?.resultType !== "vector" || !Array.isArray(body.data.result))
+      throw new Error("Database evidence unavailable");
+    database = mysqlEvidence(body.data.result, now() / 1000);
+  }
   return { up, durationSeconds, samples, lastSuccessfulScrape: new Date(lastSuccess * 1000).toISOString(),
-    health: { live, ready, aggregate }, datasource: { uid: source.uid, healthy: true } };
+    health: { live, ready, aggregate }, datasource: { uid: source.uid, healthy: true },
+    ...(database && { database }) };
+}
+
+export function mysqlEvidence(rows, now) {
+  const read = (name, labels = {}) => {
+    const found = rows.filter(({ metric }) => metric?.__name__ === name && metric.job === "reservation" &&
+      metric.instance === "backend:9091" && Object.entries(labels).every(([k, v]) => metric[k] === v));
+    const sample = found[0]?.value?.[1];
+    const number = typeof sample === "string" && sample !== "" ? Number(sample) : NaN;
+    if (found.length !== 1 || !Number.isFinite(number) || number < 0) throw new Error("Missing database sample");
+    return number;
+  };
+  const db = (name) => read("reservation_mysql_" + name);
+  const last = db("collector_last_success_timestamp_seconds");
+  if (db("collector_up") !== 1 || last < now - 35 || last > now + 2) throw new Error("Stale database sample");
+  const pool = (name) => read("hikaricp_connections_" + name, { pool: "ReservationLoad" });
+  const operations = Object.fromEntries(["catalog_search", "catalog_search_dated", "stay_availability"].map((operation) =>
+    [operation, Object.fromEntries(["success", "failure"].map((outcome) => [outcome, {
+      count: read("reservation_db_read_seconds_count", { operation, outcome }),
+      seconds: read("reservation_db_read_seconds_sum", { operation, outcome }),
+    }]))]));
+  return {
+    lastSuccess: new Date(last * 1000).toISOString(), refreshSeconds: db("collector_refresh_duration_seconds"),
+    connections: db("connections_current"), limit: db("connections_limit"), running: db("threads_running"),
+    uptimeSeconds: db("uptime_seconds"), currentRowLockWaits: db("row_lock_waits_current"),
+    rowLockWaitsSinceStart: db("row_lock_waits_since_start"), rowLockSecondsSinceStart: db("row_lock_wait_seconds_since_start"),
+    slowQueriesSinceStart: db("slow_queries_since_start"), selectsSinceStart: db("select_count_since_start"),
+    selectSecondsSinceStart: db("select_seconds_since_start"), examinedSinceStart: db("select_rows_examined_since_start"),
+    pool: { active: pool("active"), idle: pool("idle"), max: pool("max"), pending: pool("pending"),
+      acquireCount: pool("acquire_seconds_count"), acquireSeconds: pool("acquire_seconds_sum"),
+      usageCount: pool("usage_seconds_count"), usageSeconds: pool("usage_seconds_sum"),
+      creationCount: pool("creation_seconds_count"), creationSeconds: pool("creation_seconds_sum"),
+      timeouts: pool("timeout_total") }, operations,
+  };
 }

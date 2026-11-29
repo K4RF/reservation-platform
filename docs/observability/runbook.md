@@ -53,6 +53,8 @@ Java의 전용 테스트처럼 로컬 단독 확인이 필요하면 별도 loopb
 | `RESERVATION_SCRAPE_PASSWORD_FILE` | 전용 password 파일 경로. runner가 자동 생성한다. |
 | `RESERVATION_SCRAPE_PASSWORD` | 파일 대신 별도 실행 환경에만 주입할 때 사용. 두 방식을 동시에 사용할 수 없다. |
 | `RESERVATION_HTTP_HISTOGRAM_ENABLED` | 관측이 켜진 경우 기본 `true`. runner의 `--http-metrics=base`만 비교를 위해 `false`로 설정한다. |
+| `RESERVATION_MYSQL_METRICS_ENABLED` | 기본 `false`. 격리 overlay만 켠다. |
+| `RESERVATION_MYSQL_METRICS_PASSWORD_FILE` | runner가 만든 별도 MySQL 관측 계정의 파일. 개발 DB 비밀번호를 재사용하지 않는다. |
 
 자격증명은 32바이트 이상의 난수를 Base64URL로 생성한다(코드는 32~128자의 허용 형식을 검사).
 Grafana는 별도 랜덤 admin 암호를 파일로 주입하며 익명·가입을 끈다. Prometheus 관리 API는 전용 네트워크
@@ -73,3 +75,16 @@ node load-test/run.mjs prepare --confirm=isolated --seed=359 "--stay=$stay" --pr
 
 각 `run`의 `http-metrics.json`에는 성공 scrape 경계, 서버 count/sum/평균, bucket 분위수(해당 시),
 k6 count/transport 오류만 저장된다. 절차와 표본 한계는 [HTTP/JVM 계약](http-jvm-metrics.md)을 참고한다.
+
+## MySQL과 Hikari 격리 검증
+
+```powershell
+$stay = (Get-Date).AddDays(35).ToString('yyyy-MM-dd')
+node load-test/run.mjs prepare --confirm=isolated --seed=360 "--stay=$stay" --profile=catalog-search --catalog-size=small --cache=off --room=distributed --monitoring=on
+# 첫 ID로 run과 cleanup을 마친 뒤 다음 환경을 준비한다.
+node load-test/run.mjs prepare --confirm=isolated --seed=360 "--stay=$stay" --profile=stay-availability --catalog-size=small --cache=off --room=distributed --monitoring=on
+```
+
+각 ID의 `monitor-check`는 실제 Hikari 계열과 MySQL collector freshness도 확인한다.
+부하 실행 결과의 `monitoring.json`과 기존 SQL 진단을 [해석 순서](mysql-hikari.md#진단-절차)에 맞춰 본다.
+접속 제한 및 중단 복구 확인은 전체 개발 DB가 아닌 Testcontainers의 전용 MySQL에서만 수행한다.

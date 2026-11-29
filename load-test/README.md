@@ -75,6 +75,8 @@ ID를 사용한다. 같은 seed·날짜·설정으로 다시 준비하려면 `re
 기존 `read-heavy`/ `mixed` 프로필의 서버 Timer와 k6 요청 수는
 [`--http-metrics=base|histogram`](../docs/observability/runbook.md#http-서버와-k6-동일-구간-검증)으로
 같은 구간에서 검증할 수 있다.
+모니터링 실행의 `monitoring.json`에는 [MySQL·Hikari snapshot](../docs/observability/mysql-hikari.md)도
+포함된다. 기존 구간별 SQL 진단과 snapshot의 시간 경계는 다르며 DB 계측용 자격증명은 cleanup에서 제거된다.
 
 ## 데이터와 단계
 
