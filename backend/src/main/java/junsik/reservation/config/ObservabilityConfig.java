@@ -109,6 +109,20 @@ class ObservabilityConfig {
 	}
 
 	@Bean
+	MeterFilter kafkaTimerLabels() {
+		// Spring Kafka already supplies the bounded result. Do not export exception/error tags.
+		return new MeterFilter() {
+			@Override
+			public io.micrometer.core.instrument.Meter.Id map(io.micrometer.core.instrument.Meter.Id id) {
+				if (!id.getName().startsWith("spring.kafka.")) return id;
+				return id.replaceTags(id.getTags().stream()
+						.filter(tag -> !tag.getKey().equals("exception") && !tag.getKey().equals("error"))
+						.toList());
+			}
+		};
+	}
+
+	@Bean
 	MeterFilter foundationMeters() {
 		// Keep the export opt-in and narrow. Additional families need a reviewed label budget.
 		var families = List.of("jvm.", "process.", "system.", "application.", "hikaricp.", "jdbc.connections.");
