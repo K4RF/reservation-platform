@@ -90,6 +90,7 @@ function openRun(runtime, m) {
   const expected = servicesFor(m.workload, m.monitoring);
   const allowedVolumes = volumesFor(expected);
   const monitorSources = { scrape: join(dir, "scrape.secret"), grafana: join(dir, "grafana.secret"),
+    mysql: join(dir, "mysql.secret"),
     prometheus: join(monitorDir, "prometheus.yml"), datasource: join(monitorDir, "datasource.yml") };
   const env = { ...hostEnv, LOAD_ID: id, LOAD_RESULTS: results,
     LOAD_JAR: join(root, "backend", "build", "libs", m.jar), LOAD_CACHE: String(m.cache !== "off"),
@@ -98,7 +99,8 @@ function openRun(runtime, m) {
     ...(m.workload.lifecycle && !lifecycleReadOnly(m.workload.lifecycle) ? { LOAD_LIFECYCLE_OBSERVATION: "TRACE" } : {}),
     ...(m.outboxPoll ? { LOAD_OUTBOX_POLL: m.outboxPoll } : {}),
     ...(m.monitoring ? { LOAD_MONITOR_CONFIG: monitorDir, LOAD_SCRAPE_FILE: monitorSources.scrape,
-      LOAD_GRAFANA_FILE: monitorSources.grafana, LOAD_HTTP_HISTOGRAM: String(m.httpMetrics !== "base") } : {}),
+      LOAD_GRAFANA_FILE: monitorSources.grafana, LOAD_MYSQL_METRICS_FILE: monitorSources.mysql,
+      LOAD_HTTP_HISTOGRAM: String(m.httpMetrics !== "base") } : {}),
     // Bound metadata lookup only in the controlled fault probe; all healthy profiles use Kafka's defaults.
     LOAD_PRODUCER_CONFIG: m.workload.lifecycle === "broker-down" ?
       JSON.stringify({ "spring.kafka.producer.properties[max.block.ms]": String(outageProducerMaxBlockMs) }) : "{}",
@@ -162,6 +164,15 @@ function openRun(runtime, m) {
   }
   const fixture = (...args) => compose(["exec", "-T", "fixture", "node", "/fixture.mjs", ...args],
     { label: "Fixture " + args[0], timeout: 180_000 });
+  function provisionMysqlObserver() {
+    resources(true);
+    const password = readFileSync(safeReal(monitorSources.mysql, "file"), "utf8").trim();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(password)) throw new Error("Invalid scoped MySQL observer credential");
+    // Provision once on the owned database. No root/app credential is given to the collector.
+    sql("CREATE USER 'reservation-observer'@'%' IDENTIFIED BY '" + password + "' REQUIRE SSL WITH MAX_USER_CONNECTIONS 1;\n" +
+      "GRANT SELECT ON performance_schema.global_status TO 'reservation-observer'@'%';\n" +
+      "GRANT SELECT ON performance_schema.events_statements_summary_global_by_event_name TO 'reservation-observer'@'%';");
+  }
   async function monitor() {
     if (!m.monitoring) throw new Error("This run has no monitoring services");
     resources(true);
@@ -170,7 +181,7 @@ function openRun(runtime, m) {
     if (Object.values(secrets).some((value) => !/^[A-Za-z0-9_-]{43}$/.test(value)))
       throw new Error("Invalid scoped monitoring credential");
     const script = readFileSync(safeReal(join(monitorDir, "probe.mjs"), "file"), "utf8") +
-      "\nconsole.log(JSON.stringify(await monitoringProbe(" + JSON.stringify(secrets) + ")));";
+      "\nconsole.log(JSON.stringify(await monitoringProbe(" + JSON.stringify({ ...secrets, mysql: true }) + ")));";
     const deadline = Date.now() + 65_000;
     do {
       try {
@@ -181,7 +192,7 @@ function openRun(runtime, m) {
     throw new Error("Authenticated scrape or provisioned datasource did not become healthy");
   }
   const removeCredentials = () => {
-    for (const name of ["scrape", "grafana"])
+    for (const name of ["scrape", "grafana", "mysql"])
       if (m.monitoring && existsSync(monitorSources[name])) unlinkSync(safeReal(monitorSources[name], "file"));
   };
   function httpMetricProbe(checkpoint, args) {
@@ -205,7 +216,7 @@ function openRun(runtime, m) {
     return httpMetricProbe(false, { before, after, histogram: m.httpMetrics === "histogram" });
   }
   return { dir, results, docker, compose, composeArgs, env, resources, sql, fixture, monitor, removeCredentials,
-    httpCheckpoint, httpWindow, context: runtime.context };
+    httpCheckpoint, httpWindow, provisionMysqlObserver, context: runtime.context };
 }
 
 function withLock(run, fn) {
@@ -242,7 +253,7 @@ async function prepare(runtime, settings) {
   mkdirSync(dir, { mode: 0o700 });
   mkdirSync(join(dir, "results"));
   writeFileSync(join(dir, "empty.env"), "", { flag: "wx" });
-  if (settings.monitoring) for (const service of ["scrape", "grafana"])
+  if (settings.monitoring) for (const service of ["scrape", "grafana", "mysql"])
     writeFileSync(join(dir, service + ".secret"), randomBytes(32).toString("base64url"), { flag: "wx", mode: 0o644 });
   const { action: _action, ...inputs } = settings;
   const m = { ...inputs, schema: 1, id, project: projectOf(id), engine: runtime.info.engine,
@@ -285,6 +296,7 @@ async function prepare(runtime, settings) {
         m.generatorImage = run.docker(["image", "inspect", "--format", "{{.Id}}", K6]);
       }
       if (run.sql("SELECT DATABASE();") !== "reservation_load") throw new Error("Unexpected isolated DB");
+      if (m.monitoring) run.provisionMysqlObserver();
       for (const service of servicesFor(m.workload).filter((name) => name.startsWith("backend")))
         run.compose(["exec", "-T", service, "sh", "-c",
           'test ! -e /isolated/.env && test ! -e /.env && javac -d /tmp /Observe.java']);

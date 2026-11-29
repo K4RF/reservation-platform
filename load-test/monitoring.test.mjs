@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { argumentsFor, checkManifest, checkResource, MONITOR_IMAGES, OWNED, projectOf, servicesFor } from "./config.mjs";
 import { plan } from "./k6/profiles.js";
-import { monitoringProbe } from "../infra/observability/probe.mjs";
+import { monitoringProbe, mysqlEvidence } from "../infra/observability/probe.mjs";
 
 const id = "a".repeat(24);
 const project = projectOf(id);
 const services = servicesFor({}, "on");
-const sources = { scrape: "/owned/scrape.secret", prometheus: "/reviewed/prometheus.yml" };
+const sources = { scrape: "/owned/scrape.secret", mysql: "/owned/mysql.secret", prometheus: "/reviewed/prometheus.yml" };
 const plus = { [OWNED]: id, "com.docker.compose.project": project };
 const prometheus = {
   Name: "/" + project + "-prometheus-1",
@@ -56,6 +56,49 @@ test("monitoring denies foreign identity, config mount, extra network or host ex
     mutate(record);
     assert.throws(() => check(record));
   }
+});
+
+test("MySQL observer credential is an exact read-only bind only on the monitored backend", () => {
+  const record = { ...prometheus, Name: "/" + project + "-backend-1",
+    Config: { Labels: { ...plus, "com.docker.compose.service": "backend" } },
+    Mounts: [
+      { Type: "bind", Source: sources.scrape, Destination: "/run/monitoring/scrape.secret", RW: false },
+      { Type: "bind", Source: sources.mysql, Destination: "/run/monitoring/mysql.secret", RW: false },
+    ] };
+  assert.doesNotThrow(() => checkResource(record, id, "container", services, sources));
+  assert.throws(() => checkResource(record, id, "container"), /Unexpected service/);
+  assert.throws(() => checkResource({ ...record, Mounts: record.Mounts.slice(0, 1) }, id, "container", services, sources));
+  record.Mounts[1].Source = "/foreign/mysql.secret";
+  assert.throws(() => checkResource(record, id, "container", services, sources));
+});
+
+test("database evidence distinguishes real zeros, stale samples, and unavailable counters", () => {
+  const now = 1_800_000_000;
+  const rows = [];
+  const add = (name, value, labels = {}) => rows.push({
+    metric: { __name__: name, job: "reservation", instance: "backend:9091", ...labels }, value: [now, String(value)],
+  });
+  for (const [name, value] of Object.entries({
+    collector_up: 1, collector_last_success_timestamp_seconds: now - 10, collector_refresh_duration_seconds: 0.025,
+    connections_current: 4, connections_limit: 151, threads_running: 1, uptime_seconds: 55,
+    row_lock_waits_current: 0, row_lock_waits_since_start: 1, row_lock_wait_seconds_since_start: 0.02,
+    slow_queries_since_start: 0, select_count_since_start: 4, select_seconds_since_start: 0.1,
+    select_rows_examined_since_start: 30,
+  })) add("reservation_mysql_" + name, value);
+  for (const name of ["active", "idle", "max", "pending", "acquire_seconds_count", "acquire_seconds_sum",
+    "usage_seconds_count", "usage_seconds_sum", "creation_seconds_count", "creation_seconds_sum", "timeout_total"])
+    add("hikaricp_connections_" + name, 0, { pool: "ReservationLoad" });
+  for (const operation of ["catalog_search", "catalog_search_dated", "stay_availability"])
+    for (const outcome of ["success", "failure"])
+      for (const name of ["count", "sum"]) add("reservation_db_read_seconds_" + name, 0, { operation, outcome });
+  add("reservation_mysql_hidden_value", 11, { host: "raw-fixture-label" });
+  const good = mysqlEvidence(rows, now);
+  assert.equal(good.currentRowLockWaits, 0);
+  assert.equal(good.pool.timeouts, 0);
+  assert.doesNotMatch(JSON.stringify(good), /raw-fixture-label/);
+  assert.throws(() => mysqlEvidence(rows, now + 36), /Stale/);
+  rows.find((row) => row.metric.__name__ === "reservation_mysql_slow_queries_since_start").value[1] = "NaN";
+  assert.throws(() => mysqlEvidence(rows, now), /Missing/);
 });
 
 test("probe preserves fresh collected evidence, rejects timeout/stale/missing series without exposing credentials", async () => {

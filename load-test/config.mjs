@@ -118,7 +118,8 @@ export function checkResource(record, expectedId, kind, services = SERVICES, mon
       k6: ["/scripts", "/results"] };
     const monitoring = services.includes("prometheus");
     const monitorBinds = !monitoring ? {} : {
-      backend: { "/run/monitoring/scrape.secret": monitorSources.scrape },
+      backend: { "/run/monitoring/scrape.secret": monitorSources.scrape,
+        "/run/monitoring/mysql.secret": monitorSources.mysql },
       prometheus: { "/run/monitoring/scrape.secret": monitorSources.scrape,
         "/etc/prometheus/prometheus.yml": monitorSources.prometheus },
       grafana: { "/run/monitoring/grafana.secret": monitorSources.grafana,
