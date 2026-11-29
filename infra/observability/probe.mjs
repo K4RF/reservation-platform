@@ -56,17 +56,60 @@ export async function monitoringProbe({ scrape, grafana, mysql = false }, fetchI
       source.uid !== "reservation-prometheus" || source.type !== "prometheus" || source.url !== prom ||
       sourceHealth.status !== "OK")
     throw new Error("Monitoring evidence is missing, stale or unhealthy");
-  let database;
+  let database, operational;
   if (mysql) {
     const expression = '{job="reservation",instance="backend:9091",__name__=~"reservation_mysql_.*|hikaricp_connections.*|reservation_db_read_seconds_.*"}';
     const body = await (await get(prom, "/api/v1/query?query=" + encodeURIComponent(expression))).json();
     if (body?.status !== "success" || body.data?.resultType !== "vector" || !Array.isArray(body.data.result))
       throw new Error("Database evidence unavailable");
     database = mysqlEvidence(body.data.result, now() / 1000);
+    const appMetrics = '{job="reservation",instance="backend:9091",__name__=~"reservation_cache_.*|reservation_creation_.*"}';
+    const app = await (await get(prom, "/api/v1/query?query=" + encodeURIComponent(appMetrics))).json();
+    if (app?.status !== "success" || app.data?.resultType !== "vector" || !Array.isArray(app.data.result))
+      throw new Error("Operational snapshot unavailable");
+    operational = operationalEvidence(app.data.result);
   }
   return { up, durationSeconds, samples, lastSuccessfulScrape: new Date(lastSuccess * 1000).toISOString(),
     health: { live, ready, aggregate }, datasource: { uid: source.uid, healthy: true },
-    ...(database && { database }) };
+    ...(database && { database, operational }) };
+}
+
+export function operationalEvidence(rows) {
+  const owns = ["accommodation-detail", "room-detail"];
+  const success = ["success", "failure"];
+  const wait = ["acquired", "timeout", "interrupted", "redis_failure", "failure"];
+  const hold = ["released", "ownership_lost", "redis_failure", "failure"];
+  const definitions = {
+    reservation_cache_lookup_total: { cache: owns, outcome: ["hit", "miss", "error"] },
+    reservation_cache_load_seconds_count: { cache: owns, outcome: success, source: ["miss", "fallback"] },
+    reservation_cache_load_seconds_sum: { cache: owns, outcome: success, source: ["miss", "fallback"] },
+    reservation_cache_errors_total: { cache: owns, operation: ["get", "fill", "put", "evict", "clear"] },
+    reservation_cache_eviction_total: { cache: owns, outcome: ["attempt", ...success] },
+    reservation_creation_lock_wait_seconds_count: { outcome: wait },
+    reservation_creation_lock_wait_seconds_sum: { outcome: wait },
+    reservation_creation_lock_wait_seconds_bucket: { outcome: wait, le: ["+Inf"] },
+    reservation_creation_lock_hold_seconds_count: { outcome: hold },
+    reservation_creation_lock_hold_seconds_sum: { outcome: hold },
+    reservation_creation_lock_hold_seconds_bucket: { outcome: hold, le: ["+Inf"] },
+    reservation_creation_transaction_seconds_count: { outcome: ["returned", "conflict", "rejected", "failure"] },
+    reservation_creation_transaction_seconds_sum: { outcome: ["returned", "conflict", "rejected", "failure"] },
+    reservation_creation_retry_total: { outcome: ["started", "exhausted"] },
+    reservation_creation_commit_total: {},
+    reservation_creation_result_total: { outcome: ["committed", "rejected", "system_failure",
+      "committed_with_release_error", "pending_transaction"] },
+  };
+  const samples = [];
+  for (const { metric = {}, value } of rows) {
+    const name = metric.__name__;
+    if (metric.job !== "reservation" || metric.instance !== "backend:9091" || !Object.hasOwn(definitions, name)) continue;
+    const labels = definitions[name];
+    if (!Object.entries(labels).every(([key, allowed]) => allowed.includes(metric[key]))) continue;
+    const sample = value?.[1];
+    const number = typeof sample === "string" && sample !== "" ? Number(sample) : NaN;
+    if (!Number.isFinite(number) || number < 0) throw new Error("Invalid operational sample");
+    samples.push({ name, labels: Object.fromEntries(Object.keys(labels).map((key) => [key, metric[key]])), value: number });
+  }
+  return samples;
 }
 
 export function mysqlEvidence(rows, now) {
