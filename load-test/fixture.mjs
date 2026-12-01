@@ -377,6 +377,11 @@ async function faultHttp(fault, phase) {
     ensure(auth.runId === runId, "Fault fixture ownership mismatch");
     await check("cache-accommodation", "/accommodations/" + data.accommodations[0].id, 200);
     await check("cache-room", "/rooms/" + data.rooms[0].id, 200);
+    if (down) {
+      // Two fresh read pairs stabilize scrape/increase evidence without replaying any write.
+      await check("cache-accommodation-second", "/accommodations/" + data.accommodations[0].id, 200);
+      await check("cache-room-second", "/rooms/" + data.rooms[0].id, 200);
+    }
     const refresh = refreshToken => ({ method: "POST", body: { refreshToken } });
     if (down) {
       const results = await Promise.allSettled([

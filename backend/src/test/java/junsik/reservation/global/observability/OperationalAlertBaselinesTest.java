@@ -11,7 +11,8 @@ class OperationalAlertBaselinesTest {
 
 	@Test
 	void observesFirstFailureWithoutFabricatingCacheMetricsWhenDisabledOrRecordingFakeLatency() {
-		try (var meters = new SimpleMeterRegistry()) {
+		var meters = new SimpleMeterRegistry();
+		try {
 			var beans = new StaticListableBeanFactory();
 			beans.addBean("registry", meters);
 			var operations = new OperationalMeters(true, true, beans.getBeanProvider(MeterRegistry.class));
@@ -25,8 +26,15 @@ class OperationalAlertBaselinesTest {
 			assertThat(errors.count()).isOne();
 			assertThat(wait.count()).isOne();
 			assertThat(meters.find("reservation.cache.lookup").meters()).isEmpty();
+		} finally {
+			meters.close();
 		}
-		try (var meters = new SimpleMeterRegistry()) {
+	}
+
+	@Test
+	void doesNotRegisterBaselinesForDisabledFeatures() {
+		var meters = new SimpleMeterRegistry();
+		try {
 			var beans = new StaticListableBeanFactory();
 			beans.addBean("registry", meters);
 			new OperationalMeters(false, true, beans.getBeanProvider(MeterRegistry.class)).afterSingletonsInstantiated();
@@ -34,6 +42,8 @@ class OperationalAlertBaselinesTest {
 			new OperationalMeters(true, false, beans.getBeanProvider(MeterRegistry.class)).afterSingletonsInstantiated();
 			assertThat(meters.find("reservation.cache.errors").meters()).isEmpty();
 			assertThat(meters.get("reservation.creation.lock.hold").tag("outcome", "redis_failure").timer().count()).isZero();
+		} finally {
+			meters.close();
 		}
 	}
 }

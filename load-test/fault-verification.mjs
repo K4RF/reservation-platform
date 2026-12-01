@@ -76,6 +76,10 @@ export async function verifyFault(run, m, fault) {
           changed(s.metrics, "cacheErrors", 2) && changed(s.metrics, "cacheFallback", 2) &&
           changed(s.metrics, "lockFailures", 1) && s.metrics.commits === baseline.commits);
       }, 45_000);
+      if (fault === "redis" && report.metricDetected) {
+        report.alertFired = await until(() => record().rules.some(r =>
+          r.name === "Redis cache or lock failures" && r.state === "firing" && r.health === "ok"), 55_000, 4000);
+      }
     } finally {
       if (!same().State.Running) run.docker(["start", id], { label: "Restart same owned " + fault });
       report.startRequestedAt = new Date().toISOString();
