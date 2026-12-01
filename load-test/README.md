@@ -83,6 +83,9 @@ ID를 사용한다. 같은 seed·날짜·설정으로 다시 준비하려면 `re
 `dashboard-check <run-id> --confirm=<run-id>`는 모든 패널/경보 쿼리를 읽기 전용으로 검사한다.
 `alerts-check <run-id> --confirm=<run-id>`는 **전용 장애 시험**으로 해당 스택의 backend·Prometheus를
 중지·복구한다. 상태 기록은 run 디렉터리의 `alert-verification.json`에만 남고 외부 알림은 발송하지 않는다.
+[#365 장애·복구 검증](../docs/testing/observability-fault-verification.md)의
+`fault-check <run-id> --confirm=<run-id> --fault=mysql|redis`는 통과한 monitored warm smoke에만
+허용된다. 장애는 각각 한 번만 실행하고, 결과가 불명이어도 쓰기를 재전송하지 않는다.
 
 ## 데이터와 단계
 

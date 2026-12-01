@@ -106,6 +106,9 @@ test("a broker ordering failure preserves offset evidence without payload and st
       evidence = data;
     } }), /out of order/);
   assert.equal(evidence.orderVerified, false);
+  assert.equal(evidence.classification, "broker_recovery_ordering_failure");
+  assert.deepEqual(evidence.expected.map(({ key, eventId, eventType }) => [key, eventId, eventType]),
+    [["5", "event-0", "CREATED"], ["5", "event-1", "CHANGED"]]);
   assert.deepEqual(evidence.locations.map(({ offset, eventType }) => [offset, eventType]), [[1, "CHANGED"], [2, "CREATED"]]);
   assert.doesNotMatch(JSON.stringify(evidence), /payload|headers|hidden/);
 });

@@ -45,10 +45,11 @@ function checkHttpMetrics(profile, monitoring, value) {
     throw new Error("HTTP metric verification requires monitored read-heavy or mixed with base or histogram");
 }
 export function argumentsFor([action, ...args]) {
-  if (!["prepare", "run", "stop", "reset", "cleanup", "monitor-check", "dashboard-check", "alerts-check"].includes(action))
+  if (!["prepare", "run", "stop", "reset", "cleanup", "monitor-check", "dashboard-check", "alerts-check", "fault-check"].includes(action))
     throw new Error("See load-test/README.md for supported commands");
   const supported = action === "prepare" ?
-    ["confirm", "seed", "stay", "profile", "cache", "room", "catalog-size", "outbox-poll", "monitoring", "http-metrics"] : ["confirm"];
+    ["confirm", "seed", "stay", "profile", "cache", "room", "catalog-size", "outbox-poll", "monitoring", "http-metrics"] :
+    action === "fault-check" ? ["confirm", "fault"] : ["confirm"];
   const id = action === "prepare" ? null : validateId(args.shift());
   const values = {};
   while (args.length) {
@@ -59,6 +60,10 @@ export function argumentsFor([action, ...args]) {
   }
   if (values.confirm !== (id ?? "isolated"))
     throw new Error("Explicit confirmation required (--confirm=isolated or --confirm=<run ID>)");
+  if (action === "fault-check") {
+    if (!["mysql", "redis"].includes(values.fault)) throw new Error("Expected --fault=mysql or --fault=redis");
+    return { action, id, fault: values.fault };
+  }
   if (action !== "prepare") return { action, id };
   const { seed, stay, profile = "baseline", cache = "warm", room = "distributed" } = values;
   if (!/^[1-9]\d{0,5}$/.test(seed)) throw new Error("Expected integer --seed=1..999999");

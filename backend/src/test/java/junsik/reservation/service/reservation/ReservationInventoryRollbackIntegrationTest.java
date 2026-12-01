@@ -9,6 +9,7 @@ import static junsik.reservation.support.MemberFixture.member;
 import static junsik.reservation.support.RoomFixture.room;
 
 import java.time.LocalDate;
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,9 @@ class ReservationInventoryRollbackIntegrationTest extends MySqlIntegrationTestSu
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
+	@Autowired
+	private EntityManager entityManager;
+
 	@MockitoBean
 	private ReservationRepository reservationRepository;
 
@@ -75,8 +79,14 @@ class ReservationInventoryRollbackIntegrationTest extends MySqlIntegrationTestSu
 				roomInventoryRepository.save(RoomInventory.create(room, date, 1))
 		);
 		roomInventoryRepository.flush();
-		when(reservationRepository.save(any(Reservation.class)))
-				.thenThrow(new IllegalStateException("forced reservation save failure"));
+		when(reservationRepository.save(any(Reservation.class))).thenAnswer(invocation -> {
+			// Prove MySQL has executed the updates in this transaction, not just queued dirty entities.
+			entityManager.flush();
+			assertThat(jdbcTemplate.queryForObject(
+					"select count(*) from room_inventories where room_id=? and reserved_quantity=1", Integer.class,
+					room.getId())).isEqualTo(3);
+			throw new IllegalStateException("forced reservation save failure");
+		});
 
 		assertThatThrownBy(() -> reservationService.create(
 				member.getId(),
@@ -101,13 +111,14 @@ class ReservationInventoryRollbackIntegrationTest extends MySqlIntegrationTestSu
 				"select count(*) from reservation_nights",
 				Integer.class
 		)).isZero();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from reservation_outbox_events", Integer.class)).isZero();
 
 		assertThat(roomInventoryRepository
 				.findAllByRoomIdAndInventoryDateInOrderByInventoryDateAsc(
 						room.getId(),
 						CHECK_IN.datesUntil(CHECK_OUT).toList()
 				))
-				.extracting(RoomInventory::getReservedQuantity)
-				.containsOnly(0);
+				.extracting(RoomInventory::getVersion)
+				.containsOnly(0L);
 	}
 }

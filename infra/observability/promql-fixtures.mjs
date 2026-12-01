@@ -56,5 +56,11 @@ const file = { evaluation_interval: "1m", fuzzy_compare: true, tests: [
     input_series: [up("a", "1 1 1 1 1 0"), metric("reservation_outbox_pending", 'instance="a"', "0+0x5")],
     promql_expr_test: [expected(id("scrape"), sample(1)), expected(id("latency")), expected(id("mysql-stale")),
       expected(query("Outbox pending now"))] },
+  { name: "Redis first failure needs a zero baseline before its positive sample", interval: "1m",
+    input_series: [up("a"),
+      metric("reservation_cache_errors_total", 'instance="a",cache="room-detail",operation="get"', "0 0 0 0 0 4"),
+      metric("reservation_creation_lock_wait_seconds_count", 'instance="a",outcome="redis_failure"', "0 0 0 0 0 1"),
+    ],
+    promql_expr_test: [expected(id("cache-lock"), sample(1))] },
 ] };
 writeFileSync(process.argv[2], JSON.stringify(file, null, 2) + "\n");

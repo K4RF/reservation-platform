@@ -19,6 +19,7 @@
 
 Scrape가 정상일 때만 MySQL·Outbox·Kafka의 마지막 성공 시각을 확인한다. freshness가 35초를
 넘으면 gauge를 정상 0으로 해석하지 않는다. 설정·DB observer 권한·Kafka group 조회 권한을 확인한다.
+실제 실패와 복구 증거는 [#365 격리 장애 검증](../testing/observability-fault-verification.md)을 참고한다.
 
 ### HTTP
 
