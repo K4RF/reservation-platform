@@ -70,6 +70,10 @@ class MediaContentIntegrationTest {
 		mvc.perform(get(url)).andExpect(status().isNotFound());
 		Files.write(ROOT.resolve(stored.getStorageKey()), new byte[] {1});
 		mvc.perform(get(url)).andExpect(status().isNotFound());
+		// Restore only this synthetic file. A fresh GET succeeds on the unchanged Media ID.
+		Files.write(ROOT.resolve(stored.getStorageKey()), png());
+		mvc.perform(get(url)).andExpect(status().isOk()).andExpect(content().bytes(png()))
+				.andExpect(header().string("Cache-Control", "no-store"));
 		mvc.perform(get("/api/v1/media/0/content")).andExpect(status().isBadRequest());
 		mvc.perform(get("/api/v1/media/invalid/content")).andExpect(status().isBadRequest());
 		mvc.perform(post("/api/v1/media")).andExpect(status().isUnauthorized());
