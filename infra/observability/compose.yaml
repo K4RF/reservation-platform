@@ -72,8 +72,8 @@ services:
         read_only: true
         bind: { create_host_path: false }
       - type: bind
-        source: ${LOAD_MONITOR_CONFIG:?}/dashboard-provider.json
-        target: /etc/grafana/provisioning/dashboards/reservation.json
+        source: ${LOAD_MONITOR_CONFIG:?}/dashboard-provider.yml
+        target: /etc/grafana/provisioning/dashboards/reservation.yml
         read_only: true
         bind: { create_host_path: false }
       - type: bind

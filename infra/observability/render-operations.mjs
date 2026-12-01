@@ -1,9 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dashboardUid, datasource, folder, rules, sections } from "./operations.mjs";
 
-const provider = { apiVersion: 1, providers: [{ name: "reservation-operations", orgId: 1, folder,
-  folderUid: "reservation-ops", type: "file", disableDeletion: false, allowUiUpdates: false,
-  updateIntervalSeconds: 30, options: { path: "/var/lib/grafana/reservation-dashboards" } }] };
 const panels = [];
 let y = 0;
 for (const [title, items] of sections) {
@@ -61,7 +58,6 @@ const group = alerting.groups[0];
 const renderedAlerting = JSON.stringify({ ...alerting, groups: ["RULE_GROUP"] })
   .replace('"RULE_GROUP"', withRows(group, "rules").trim());
 for (const [name, contents] of Object.entries({
-  "dashboard-provider.json": JSON.stringify(provider, null, 2) + "\n",
   "dashboard.json": withRows(dashboard, "panels"),
   "alerting.json": renderedAlerting + "\n",
 })) {

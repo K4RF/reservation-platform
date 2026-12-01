@@ -3,7 +3,7 @@ import { plan } from "./k6/profiles.js";
 export const OWNED = "reservation.load.run";
 export const SERVICES = ["mysql", "redis", "kafka", "backend", "fixture"];
 export const GRAFANA_PROVISIONING = {
-  "/etc/grafana/provisioning/dashboards/reservation.json": "dashboard-provider.json",
+  "/etc/grafana/provisioning/dashboards/reservation.yml": "dashboard-provider.yml",
   "/var/lib/grafana/reservation-dashboards/operations.json": "dashboard.json",
   "/etc/grafana/provisioning/alerting/reservation.json": "alerting.json",
 };

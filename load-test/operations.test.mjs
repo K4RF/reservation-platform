@@ -28,7 +28,7 @@ test("deterministic provisioned panels and Grafana-only alert rule wiring", () =
   assert.equal(alerts.contactPoints.length, 1);
   assert.match(alerts.contactPoints[0].receivers[0].settings.addresses, /\.invalid$/);
   assert.match(readFileSync(new URL("../infra/observability/compose.yaml", import.meta.url), "utf8"), /GF_SMTP_ENABLED: "false"/);
-  assert.deepEqual(Object.values(GRAFANA_PROVISIONING), ["dashboard-provider.json", "dashboard.json", "alerting.json"]);
+  assert.deepEqual(Object.values(GRAFANA_PROVISIONING), ["dashboard-provider.yml", "dashboard.json", "alerting.json"]);
 });
 
 test("check commands require confirmation for the exact manifest and never take a target", () => {
