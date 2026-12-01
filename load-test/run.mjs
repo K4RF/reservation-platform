@@ -234,12 +234,18 @@ function openRun(runtime, m) {
 
 async function exerciseAlerts(run, m) {
   // This intentionally interrupts only two owned containers, with no generator or user workload running.
+  const destination = join(run.dir, "alert-verification.json");
+  if (existsSync(destination)) throw new Error("Use a new isolated run for each alert verification");
   const evidence = {};
   async function expect(stage, predicate, maxMs) {
     const deadline = Date.now() + maxMs;
     do {
       const sample = run.operations("states");
-      if (predicate(sample)) { evidence[stage] = sample; return; }
+      if (predicate(sample)) {
+        evidence[stage] = sample;
+        console.log("Verified Grafana alert stage: " + stage);
+        return;
+      }
       await delay(3000);
     } while (Date.now() < deadline);
     throw new Error("Grafana alert stage not observed: " + stage);
@@ -263,13 +269,13 @@ async function exerciseAlerts(run, m) {
     await interrupt("backend", async () => {
       await expect("pending", s => s.scrape.state === "pending", 65_000);
       await expect("firing", s => s.scrape.state === "firing", 65_000);
-      await expect("noData", s => s.latency.alerts.includes("DatasourceNoData"), 95_000);
+      await expect("noData", s => s.latency.health === "nodata", 95_000);
     });
     await expect("recovery", idle, 110_000);
-    await interrupt("prometheus", () => expect("error", s => s.scrape.alerts.includes("DatasourceError"), 150_000));
+    await interrupt("prometheus", () => expect("error", s => ["err", "error"].includes(s.scrape.health), 150_000));
     await expect("datasourceRecovery", idle, 110_000);
   } finally {
-    json(join(run.dir, "alert-verification.json"), evidence);
+    writeFileSync(destination, JSON.stringify(evidence, null, 2) + "\n", { flag: "wx" });
   }
   console.log(JSON.stringify(evidence));
 }
