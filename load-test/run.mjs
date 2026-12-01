@@ -32,6 +32,7 @@ import {
 } from "./lifecycle-kafka.mjs";
 import { pollDelta, pollSnapshot } from "./outbox-poll.mjs";
 import { explores, lifecycleReadOnly } from "./k6/lifecycle-cases.js";
+import { verifyFault } from "./fault-verification.mjs";
 
 const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const loadDir = join(root, "load-test");
@@ -41,7 +42,7 @@ const group = "com.docker.compose.project";
 const hash = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 function harnessHash() {
   const files = ["compose.yaml", "config.mjs", "run.mjs", "metrics.mjs", "verification.mjs", "fixture.mjs",
-    "observe/Observe.java", "k6/baseline.js", "k6/profiles.js", "k6/requests.js",
+    "observe/Observe.java", "fault-verification.mjs", "k6/baseline.js", "k6/profiles.js", "k6/requests.js",
     "catalog-seed.mjs", "catalog-diagnostics.mjs", "k6/catalog.js", "k6/catalog-cases.js",
     "detail-diagnostics.mjs", "k6/detail.js", "k6/detail-cases.js",
     "stay-seed.mjs", "stay-diagnostics.mjs", "k6/stay.js", "k6/stay-cases.js",
@@ -50,7 +51,7 @@ function harnessHash() {
   const sha = createHash("sha256");
   for (const file of files) sha.update(file + "\0" + hash(safeReal(join(loadDir, ...file.split("/")), "file")));
   for (const file of ["compose.yaml", "prometheus.yml", "datasource.yml", "probe.mjs", "http-metrics-probe.mjs",
-    "operations-probe.mjs", ...Object.values(GRAFANA_PROVISIONING)])
+    "operations-probe.mjs", "fault-probe.mjs", ...Object.values(GRAFANA_PROVISIONING)])
     sha.update("monitoring/" + file + "\0" + hash(safeReal(join(monitorDir, file), "file")));
   return sha.digest("hex");
 }
@@ -228,8 +229,18 @@ function openRun(runtime, m) {
     return JSON.parse(compose(["exec", "-T", "fixture", "node", "--input-type=module", "-"],
       { label: "Internal Grafana verification", input, timeout: 30_000 }));
   }
+  function faultSignals(fault) {
+    resources();
+    const password = readFileSync(safeReal(monitorSources.grafana, "file"), "utf8").trim();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(password)) throw new Error("Invalid scoped Grafana credential");
+    const source = readFileSync(safeReal(join(monitorDir, "fault-probe.mjs"), "file"), "utf8");
+    const input = source + "\nconsole.log(JSON.stringify(await faultProbe(" +
+      JSON.stringify(password) + "," + JSON.stringify(fault) + ")));";
+    return JSON.parse(compose(["exec", "-T", "fixture", "node", "--input-type=module", "-"],
+      { label: "Internal fault evidence", input, timeout: 12_000 }));
+  }
   return { dir, results, docker, compose, composeArgs, env, resources, sql, fixture, monitor, removeCredentials,
-    httpCheckpoint, httpWindow, operations, provisionMysqlObserver, context: runtime.context };
+    httpCheckpoint, httpWindow, operations, faultSignals, provisionMysqlObserver, context: runtime.context };
 }
 
 async function exerciseAlerts(run, m) {
@@ -820,6 +831,11 @@ try {
           throw new Error("An unchanged prepared or passed monitoring run is required");
         if (options.action === "dashboard-check") console.log(JSON.stringify(run.operations("panels")));
         else await exerciseAlerts(run, m);
+      }
+      if (options.action === "fault-check") {
+        if (harnessHash() !== m.harnessSha256 || hash(safeReal(join(root, "backend", "build", "libs", m.jar), "file")) !== m.jarSha256)
+          throw new Error("Fault verification requires the original harness and JAR");
+        await verifyFault(run, m, options.fault);
       }
       if (options.action === "cleanup") {
         if (run.resources().services.k6?.State.Running) throw new Error("Stop the owned generator first");

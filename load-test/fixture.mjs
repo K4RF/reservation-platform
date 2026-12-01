@@ -28,7 +28,7 @@ function ensure(value, label) {
   return value;
 }
 
-async function api(path, { method = "GET", body, token, status = 200, tag, headers = {}, measureJson = false, peer = false } = {}) {
+async function api(path, { method = "GET", body, token, status = 200, tag, headers = {}, measureJson = false, peer = false, timeout = 8000 } = {}) {
   if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Invalid fixture path");
   const multipart = body instanceof FormData;
   let response;
@@ -36,7 +36,7 @@ async function api(path, { method = "GET", body, token, status = 200, tag, heade
     response = await fetch((peer ? "http://backend-peer:8080" : origin) + "/api/v1" + path, {
       method,
       redirect: "error",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeout),
       headers: {
         ...(token ? { Authorization: "Bearer " + token } : {}),
         ...(body && !multipart ? { "Content-Type": "application/json" } : {}),
@@ -152,7 +152,12 @@ async function seed(seedNumber, firstDay, profile) {
   for (let i = 0; i < accountCount; i++) {
     const user = credentials(i);
     const member = await post("/members", user, undefined, "member seed");
-    accounts.push({ memberId: member.memberId, token: await login(user) });
+    if (i === 0 && profile === "smoke") {
+      const { data } = await api("/auth/login", { method: "POST", body: user, tag: "fault fixture login" });
+      ensure(data.accessToken && data.refreshToken, "Missing fault fixture tokens");
+      save("/private/fault-auth.json", { runId, user, refreshToken: data.refreshToken });
+      accounts.push({ memberId: member.memberId, token: data.accessToken });
+    } else accounts.push({ memberId: member.memberId, token: await login(user) });
   }
   for (let i = 0; i < 4; i++) {
     const room = rooms[i * 3 + 1];
@@ -340,6 +345,58 @@ const lifecycleFixture = () => {
   ensure(f.runId === runId, "Lifecycle fixture ownership mismatch");
   return f;
 };
+async function faultHttp(fault, phase) {
+  ensure(["mysql", "redis"].includes(fault) && ["before", "during", "after"].includes(phase), "Invalid fault phase");
+  const data = lifecycleFixture(), account = data.accounts[0], down = phase === "during";
+  const rows = [];
+  const check = async (name, path, status, code, opts = {}) => {
+    const started = Date.now();
+    const r = await api(path, { ...opts, status, timeout: fault === "mysql" ? 42_000 : 12_000, tag: name });
+    const correlationId = r.headers.get("x-correlation-id");
+    ensure(/^[0-9a-f-]{36}$/.test(correlationId) && (!code || r.data.code === code), "Unexpected response code or correlation");
+    rows.push({ name, status, ...(code && { code }), correlationId, ms: Date.now() - started });
+    return r.data;
+  };
+  const owner = { token: account.token };
+  if (fault === "mysql" && down) {
+    // Exactly one mutation attempt. A timeout/ambiguous response fails the check, never retries the PATCH.
+    const results = await Promise.allSettled([
+      check("catalog", "/accommodations?size=1", 500, "COMMON_003"),
+      check("cancel", "/reservations/" + account.reservationId + "/cancel", 500, "COMMON_003", { ...owner, method: "PATCH" }),
+    ]);
+    if (results.some(result => result.status === "rejected")) {
+      return { responses: rows, inconclusive: true }; // reconcile durable state after recovery
+    }
+  } else {
+    const booking = await check("owned-read", "/reservations/" + account.reservationId, 200, null, owner);
+    ensure(booking.status === "CONFIRMED" && booking.totalAmount === data.rooms[1].firstPrice + data.rooms[1].price,
+      "Owned reservation unexpectedly changed");
+  }
+  if (fault === "redis") {
+    const auth = read("/private/fault-auth.json");
+    ensure(auth.runId === runId, "Fault fixture ownership mismatch");
+    await check("cache-accommodation", "/accommodations/" + data.accommodations[0].id, 200);
+    await check("cache-room", "/rooms/" + data.rooms[0].id, 200);
+    const refresh = refreshToken => ({ method: "POST", body: { refreshToken } });
+    if (down) {
+      const results = await Promise.allSettled([
+        check("lock-create", "/reservations", 503, "INVENTORY_013", {
+          ...owner, method: "POST", body: { roomId: data.rooms[0].id, checkInDate: data.days[0],
+            checkOutDate: data.days[2], guestCount: 2, representativeGuest: data.guest },
+        }),
+        check("refresh", "/auth/reissue", 500, "COMMON_003", refresh(auth.refreshToken)),
+      ]);
+      if (results.some(r => r.status === "rejected")) return { responses: rows, inconclusive: true };
+    } else if (phase === "after") {
+      // This runner uses nonpersistent Redis. New login is explicit; old-token failure is not a 5xx.
+      await check("old-refresh", "/auth/reissue", 401, "AUTH_006", refresh(auth.refreshToken));
+      const issued = await check("fresh-login", "/auth/login", 200, null, { method: "POST", body: auth.user });
+      ensure(issued.refreshToken, "Recovery login did not issue a Refresh Token");
+      await check("new-refresh", "/auth/reissue", 200, null, refresh(issued.refreshToken));
+    } else await check("refresh", "/auth/reissue", 200, null, refresh(auth.refreshToken));
+  }
+  return { responses: rows, inconclusive: false };
+}
 async function seedHistory() {
   const f = lifecycleFixture(), owner = f.accounts[0];
   const expected = stay(f, f.rooms[0], owner.memberId, 0, 2, 30);
@@ -437,6 +494,8 @@ try {
     await seedHistory();
   } else if (action === "lifecycle-controls") {
     await lifecycleControls(Number(args[0]), Number(args[1]));
+  } else if (action === "fault-http") {
+    console.log(JSON.stringify(await faultHttp(args[0], args[1])));
   } else {
     throw new Error("Unknown fixture action");
   }
