@@ -1,4 +1,4 @@
-# 격리 모니터링 실행과 복구 (#358)
+# 격리 모니터링 운영 Runbook (#358–#366)
 
 ## Grafana
 
@@ -35,12 +35,31 @@ Hikari pending, active/max, 획득 timeout을 같은 pool 단위에서 비교한
 
 Cache lookup error/DB fallback과 Room lock Redis 실패·경합을 구분한다.
 HTTP 503 뒤에는 커밋이 이미 끝났을 수 있으므로 [로그와 지표](request-logging.md)를 대조한다.
+GET fallback 성공은 예약 Lock/Refresh 성공을 뜻하지 않는다. Refresh 500이면 Redis 경로와
+`COMMON_003` 로그를 확인하고, 401 `AUTH_006`는 저장 토큰 없음/불일치로 분리한다.
+격리 실험의 비영속 Redis 사례 외에는 재시작이 토큰을 잃었는지 추정하지 않는다.
+재로그인은 인증 복구이며 실패한 예약 쓰기를 재생하는 절차가 아니다.
 
 ### Kafka
 
 Oldest/pending, committed lag, send ACK, Outbox/Consumer 원장 및 DLT를 분리해서 본다.
 No Data는 lag=0이 아니고 lag=0도 순서 보장이 아니다. [Kafka 증거 경계](kafka-outbox.md)를
 참고한다. DLT와 결과가 불명확한 요청은 자동 재전송하지 않는다.
+
+DLT가 늘면 retry, DLT recovered/failure, source committed offset 및 저장 eventId/원장을
+비교한다. 원문 payload를 출력하지 않는다. 생산자 ACK가 없거나 timeout이면 늦은 ACK 가능성이,
+ACK가 있어도 Outbox 트랜잭션이 rollback됐을 가능성이 있다. pending 통계만으로 재발행을 강제하지 않는다.
+
+### Media와 결과 불명
+
+같은 Media ID의 fresh GET과 관리자 album GET에서 실제 상태·최신 ETag를 확인한다.
+cleanup WARN은 경로/내용이 아니라 실패 유형과 내구성 있는 cleanup intent로 대조한다.
+먼저 해당 intent의 참조 상태와 재시도 여부를 점검하고, 라이브 참조 파일이나 전체 볼륨을 제거하지 않는다.
+기존 [Media 복구 계약](../architecture/media-management.md)을 따른다. 사용자 응답과 DB가 불일치하면
+실제 소유자 예약의 상태·박별 가격·재고·Outbox/원장/offset을 확인한다. 예약·취소·Media 요청을
+자동 재전송하거나 SQL로 재고를 보정하지 않는다.
+
+## 실행 순서
 
 이 절차는 기존 [부하 runner](../../load-test/README.md)와 같이 전용 Compose만 사용한다. 개발 DB, 공유
 볼륨, 운영 대상, 원격 Docker, 수동 외부 컨테이너 attach는 금지한다. Dashboard/UI는 호스트에 열지 않는다.
@@ -106,7 +125,8 @@ Grafana는 별도 랜덤 admin 암호를 파일로 주입하며 익명·가입�
 
 Boot JAR을 한 번 빌드하고 동일한 날짜·seed로 아래 모드를 **각각 전용 run**에서 실행한다.
 `--http-metrics=base`는 bucket 이외의 HTTP 계측과 JVM/Prometheus/Grafana를 유지한다.
-`histogram`은 그 외 설정을 그대로 쓴다. 두 옵션 모두 기존 `mixed` 또는 `read-heavy`에서만 허용된다.
+`histogram`은 그 외 설정을 그대로 쓴다. 두 옵션 모두 `read-heavy`, `mixed`, `final-mixed`,
+`create-hot`, `create-distributed`에서만 허용된다.
 
 ```powershell
 $stay = (Get-Date).AddDays(35).ToString('yyyy-MM-dd')
@@ -116,7 +136,9 @@ node load-test/run.mjs prepare --confirm=isolated --seed=359 "--stay=$stay" --pr
 ```
 
 각 `run`의 `http-metrics.json`에는 성공 scrape 경계, 서버 count/sum/평균, bucket 분위수(해당 시),
-k6 count/transport 오류만 저장된다. 절차와 표본 한계는 [HTTP/JVM 계약](http-jvm-metrics.md)을 참고한다.
+k6 count/transport 오류, 기대한 409/5xx, DB 신규 예약과 생성 commit 차분을 저장한다.
+절차와 표본 한계는 [HTTP/JVM 계약](http-jvm-metrics.md), 비용 비교와 인계는
+[#366 통합 회귀](../testing/observability-regression.md)를 참고한다.
 
 ## MySQL과 Hikari 격리 검증
 
