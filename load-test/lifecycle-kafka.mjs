@@ -5,6 +5,7 @@ const source = "reservation.events.v1";
 const dlt = source + ".dlt";
 export const outageProducerMaxBlockMs = 5000;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+class AggregateOrderFailure extends Error {}
 const kafka = (run, tool, args, options) => run.compose(["exec", "-T", "kafka", "/opt/kafka/bin/" + tool + ".sh",
   "--bootstrap-server", "kafka:29092", ...args], { label: "Isolated " + tool, timeout: 20_000, ...options });
 
@@ -71,8 +72,10 @@ export function matchEventOrder(events, messages, allowDuplicates) {
           hits.some((hit) => hit.key !== String(event.aggregateId) || hit.aggregateId !== event.aggregateId ||
             hit.eventType !== event.eventType || hit.partition !== hits[0].partition))
         throw new Error("Source key, type, partition or event ID differs from Outbox");
-      if (previous && (previous.partition !== hits[0].partition || previous.offset >= hits[0].offset))
-        throw new Error("Aggregate first delivery is out of order");
+      if (previous && previous.partition !== hits[0].partition)
+        throw new Error("Aggregate ordering cannot be verified across different partitions");
+      if (previous && previous.offset >= hits[0].offset)
+        throw new AggregateOrderFailure("Aggregate first delivery is out of order");
       previous = hits[0];
       if (hits.length > 1) duplicates.push({ eventId: event.eventId, count: hits.length });
     }
@@ -89,14 +92,17 @@ export async function verifyBroker(run, { m, before, events, drain, canary, repo
   const messages = readSource(run, before.source, after.source);
   const locations = messages.map(({ headers: _headers, payload: _payload, ...location }) => location);
   const dltRecords = after.dlt.reduce((sum, offset, part) => sum + offset - before.dlt[part], 0);
-  const result = { before, after, locations, dltRecords };
+  const result = { before, after, locations, dltRecords,
+    expected: events.map(({ aggregateId, eventId, eventType }) => ({ key: String(aggregateId), eventId, eventType })) };
   try {
     if (!same(before.dlt, after.dlt)) throw new Error("Unexpected Dead Letter Topic entries");
     result.duplicates = matchEventOrder(events, messages, m.workload.lifecycle === "broker-down");
     result.orderVerified = true;
   } catch (error) {
     // Retain sanitized offsets/types even when an actual ordering/contract violation fails the run.
-    report("lifecycle-broker.json", { ...result, orderVerified: false, validationError: error.message });
+    const classification = m.workload.lifecycle === "broker-down" && error instanceof AggregateOrderFailure ?
+      "broker_recovery_ordering_failure" : "broker_verification_failure";
+    report("lifecycle-broker.json", { ...result, orderVerified: false, classification, validationError: error.message });
     throw error;
   }
   if (!canary) return result;
@@ -139,7 +145,17 @@ export async function kafkaOutage(run, m, measure, report) {
     do {
       evidence.pending = lifecycleEvents(run, m.lifecycleWatermark);
       if (evidence.pending.length === 3 && evidence.pending.every((e) => e.status === "PENDING" && !e.processedAt) &&
-          evidence.pending.some((e) => e.attempts > 0 && e.hasError)) return code;
+          evidence.pending.some((e) => e.attempts > 0 && e.hasError)) {
+        if (m.monitoring) {
+          const deadline = Date.now() + 22_000;
+          do {
+            evidence.telemetry = run.faultSignals("kafka");
+            if (evidence.telemetry.metrics.pending === 3) break;
+            await delay(1500);
+          } while (Date.now() < deadline);
+        }
+        return code;
+      }
       await delay(750);
     } while (Date.now() < deadline);
     throw new Error("No bounded observation of committed PENDING with a recorded publish failure");

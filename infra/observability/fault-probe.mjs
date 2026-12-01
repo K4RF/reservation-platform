@@ -12,6 +12,11 @@ export async function faultProbe(password, fault) {
       mysqlFresh: meter("reservation_mysql_collector_up"),
       lastMysql: meter("reservation_mysql_collector_last_success_timestamp_seconds"),
       mysqlConnections: meter("reservation_mysql_connections_current"),
+    } : fault === "kafka" ? {
+      pending: meter("reservation_outbox_pending"),
+      oldest: meter("reservation_outbox_oldest_age_seconds"),
+      publishFailures: sum("reservation_outbox_publication_total", 'outcome="error"'),
+      lastLag: meter("reservation_consumer_lag_last_success_timestamp_seconds"),
     } : {
       cacheErrors: sum("reservation_cache_lookup_total", 'outcome="error"'),
       cacheFallback: sum("reservation_cache_load_seconds_count", 'source="fallback",outcome="success"'),
@@ -35,7 +40,8 @@ export async function faultProbe(password, fault) {
   }));
   const auth = "Basic " + Buffer.from("reservation-observer:" + password).toString("base64");
   const names = fault === "mysql" ? ["MySQL collector stale or missing", "Hikari acquisition timeouts", "Hikari saturation"] :
-    ["Redis cache or lock failures"];
+    fault === "kafka" ? ["Outbox or Kafka collector stale or missing", "Outbox oldest pending beyond drain budget",
+      "Kafka committed lag persists"] : ["Redis cache or lock failures"];
   const response = await get("http://grafana:3000/api/prometheus/grafana/api/v1/rules", { Authorization: auth });
   const rules = response.data.groups.filter(g => g.name === "reservation-ops").flatMap(g => g.rules)
     .filter(r => names.includes(r.name)).map(({ name, state, health }) => ({ name, state, health }));
