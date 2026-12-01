@@ -72,13 +72,16 @@ ID를 사용한다. 같은 seed·날짜·설정으로 다시 준비하려면 `re
 기본값은 꺼져 있고, 켜면 Docker 엔진에 6 vCPU/6 GiB가 필요하다. 호스트 포트 또는 외부 attach 없이
 `monitor-check <run-id> --confirm=<run-id>`로 확인한다. [관측 Runbook](../docs/observability/runbook.md)에
 자격증명, 실행·복구 및 `up=0`/미수집 판단을 정리했다.
-기존 `read-heavy`/ `mixed` 프로필의 서버 Timer와 k6 요청 수는
+기존 `read-heavy`·`mixed`·`final-mixed`·`create-hot`·`create-distributed` 프로필의
+서버 Timer와 k6 요청 수, DB 신규 예약의 일치는
 [`--http-metrics=base|histogram`](../docs/observability/runbook.md#http-서버와-k6-동일-구간-검증)으로
 같은 구간에서 검증할 수 있다.
 모니터링 실행의 `monitoring.json`에는 [MySQL·Hikari snapshot](../docs/observability/mysql-hikari.md)도
 포함된다. 기존 구간별 SQL 진단과 snapshot의 시간 경계는 다르며 DB 계측용 자격증명은 cleanup에서 제거된다.
 [캐시·생성 지표](../docs/observability/cache-lock-metrics.md)의 `operational`도 동일 snapshot에 담긴다.
 기존 SQL/이벤트/생성 실행기 집계와 누적값을 혼합하거나 동일 요청을 재생하지 않는다.
+[#366 통합 회귀](../docs/testing/observability-regression.md)에 같은 fixture의 전체 관측 on/off 비용과
+대응 절차를 정리했다. 양쪽의 JSON 로깅 설정은 동일하다.
 [#364 Grafana 대시보드와 경보](../docs/observability/dashboards-alerts.md)는 이 overlay에 자동 구성된다.
 `dashboard-check <run-id> --confirm=<run-id>`는 모든 패널/경보 쿼리를 읽기 전용으로 검사한다.
 `alerts-check <run-id> --confirm=<run-id>`는 **전용 장애 시험**으로 해당 스택의 backend·Prometheus를

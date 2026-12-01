@@ -40,9 +40,9 @@ function checkMonitoring(profile, value) {
     throw new Error("Monitoring requires --monitoring=on and one backend");
 }
 function checkHttpMetrics(profile, monitoring, value) {
-  if (value !== undefined && (monitoring !== "on" || !["read-heavy", "mixed"].includes(profile) ||
+  if (value !== undefined && (monitoring !== "on" || !["read-heavy", "mixed", "final-mixed", "create-hot", "create-distributed"].includes(profile) ||
       !["base", "histogram"].includes(value)))
-    throw new Error("HTTP metric verification requires monitored read-heavy or mixed with base or histogram");
+    throw new Error("HTTP metric verification requires a supported monitored read/mixed/creation profile");
 }
 export function argumentsFor([action, ...args]) {
   if (!["prepare", "run", "stop", "reset", "cleanup", "monitor-check", "dashboard-check", "alerts-check", "fault-check"].includes(action))

@@ -73,14 +73,16 @@ k6 transport 오류/status 0은 클라이언트 관측의 별도 분자이며 �
 
 ## 같은 요청 구간의 k6 대조
 
-같은 JAR, seed/날짜, warm cache, distributed room 및 기존 bounded `mixed` 또는 `read-heavy`를 사용한다.
+같은 JAR, seed/날짜 및 동일 profile/cache/room으로 두 구성의 차이만 비교한다.
+지원 범위는 `mixed`·`read-heavy`·`final-mixed`·`create-hot`·`create-distributed`로 제한한다.
 각 모드는 새 격리 DB에서 시작한다. 실행 명령은 [runbook](runbook.md#http-서버와-k6-동일-구간-검증)을 참고한다.
 
 runner는 시드·preflight 이후 새 성공 scrape를 기다린 뒤 k6를 실행한다. k6 종료 후, 다른 업무 HTTP가
 시작되기 전에 새 성공 scrape 시각을 다시 잡는다. 내부 Prometheus에서 두 시각의 동일 프로세스를
 확인하고 `_count/_sum/_bucket` 차분을 집계한다. `+Inf`와 `_count`가 일치해야 한다. 누락·재시작·수집 실패를
 0으로 기록하지 않는다. transport 오류가 없을 때만 서버 count와 `k6.http_reqs` 정합이 성립한다.
-차이가 나면 해당 결과를 조사하고 쓰기를 재생하지 않는다.
+HTTP 5xx·확정된 409를 k6 분류와 대조하고 `reservation_creation_commit_total` 차분은
+DB 신규 예약 건수와 독립적으로 대조한다. 차이가 나면 해당 결과를 조사하고 쓰기를 재생하지 않는다.
 
 `k6 http_req_duration`은 요청 송신·응답 대기·수신의 클라이언트 시간(보통 ms, 연결/TLS/blocked 별도)이다.
 서버 Timer는 컨테이너 안에서 관측한 처리 시간(초)이며 클라이언트 수신 시간·네트워크와 일치하지 않는다.

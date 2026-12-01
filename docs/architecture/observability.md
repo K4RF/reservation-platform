@@ -1,7 +1,8 @@
-# 관측 기반 환경 (#358)
+# 격리 관측 아키텍처 (#358–#366)
 
-기존 HTTP/JWT·OAuth2와 예약 Transaction은 변경하지 않는다. 이 변경은 내부 관리 listener, 기본 지표 수집,
-격리 Grafana datasource를 제공한다. 서비스 SLO, 업무 지표, Dashboard, Alert는 아직 제공하지 않는다.
+HTTP/JWT·OAuth2와 예약·이벤트 트랜잭션 정책은 유지한다. 전용 관리 listener와 Prometheus/Grafana에
+HTTP·JVM·MySQL/Hikari·Redis 캐시/락·Kafka/Outbox 지표를 연결한다. 업무 URL, 관리 URL,
+Durable DB 상태, 브로커 ACK/offset은 서로 다른 증거다. 이 문서는 운영 배포나 SLO를 정의하지 않는다.
 
 ## 구성과 자원
 
@@ -14,7 +15,8 @@
 - [overlay](../../infra/observability/compose.yaml)는 Prometheus 3.13.5와 Grafana 13.3.2를 각각 이미지
   digest로 고정한다. Prometheus 0.5 CPU/256 MiB, Grafana 0.5 CPU/384 MiB를 제한한다.
   Prometheus TSDB는 6시간/256 MiB retention을 설정한다(영속 사용량에 대한 하드 디스크 한도는 아님).
-  datasource는 파일로 자동 구성하며 별도 전용 볼륨 두 개를 쓴다.
+  datasource·대시보드·Grafana 관리형 경보는 파일로 자동 구성하며 별도 전용 볼륨 두 개를 쓴다.
+  알림 규칙은 실제로 평가하지만 정책은 음소거되고 SMTP는 꺼져 있다. 외부 채널과 Alertmanager는 없다.
 - Prometheus는 고정 target의 `/actuator/prometheus`만 15초 간격/3초 timeout으로 읽는다.
   응답 크기 2 MB, 2,000 samples, sample마다 label 16개·value 200 bytes를 제한한다.
   scrape는 구간별 운영 SQL, Redis INFO 또는 Kafka CLI를 실행하지 않는다.
@@ -51,8 +53,18 @@ Outbox drain 또는 Consumer 처리 완료의 증거가 아니다.
 때는 15초 이상 간격을 권장한다. health가 지연되더라도 예약 요청을 재실행하지 않는다. 응답이 timeout으로
 끝나도 내부 JDBC 획득이 즉시 취소됨을 가정하지 않으므로 health를 고빈도 SQL poller로 사용하지 않는다.
 
-## 후속 작업
+## 수집 경로와 책임
 
-[지표 카탈로그](../observability/metrics-catalog.md)와 [runbook](../observability/runbook.md)은 후속 작업의 공통 계약이다.
+| 경로 | 수집과 책임 |
+| --- | --- |
+| 업무 요청 | MVC/Actuator 기존 Timer에서 template 단위로 집계한다. 요청 correlation은 응답 및 JSON 로그에만 남는다. |
+| DB·Kafka 조회 | MySQL 읽기 전용 연결과 Kafka Admin의 정해진 그룹/파티션 스냅샷을 백그라운드에서 갱신한다. scrape가 동기 조회하지 않는다. |
+| 예약 및 이벤트 | 방 단위 락, 예약 DB 커밋, Outbox ACK·PUBLISHED, Consumer 원장 및 offset 경계를 분리한다. HTTP와 발행/소비는 로그의 eventId로만 연결한다. 원래 HTTP ID를 이벤트에 저장하지 않는다. |
+| Prometheus·Grafana | Prometheus가 내부 관리 GET만 스크레이프하고, Grafana가 해당 datasource만 질의한다. 미수집 및 stale을 0과 구분한다. |
+
+## 검증과 한계
+
+[지표 카탈로그](../observability/metrics-catalog.md), [운영 Runbook](../observability/runbook.md),
+[통합 회귀·비용 비교와 후속 이관](../testing/observability-regression.md)을 함께 본다.
 분산 tracing stack, raw payload 수집, 클라우드·운영 배포·HA는 범위 밖이다. 기존 v0.5.0 격리 부하 기록은
 운영 용량·SLO나 마일스톤 전체 관측성의 근거로 사용하지 않는다.
