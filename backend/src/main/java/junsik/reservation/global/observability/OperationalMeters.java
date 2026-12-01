@@ -24,19 +24,23 @@ public final class OperationalMeters implements SmartInitializingSingleton {
 	private static final Set<String> DETAIL_CACHES = Set.of("accommodation-detail", "room-detail");
 
 	private final boolean enabled;
+	private final boolean cacheEnabled;
 	private final ObjectProvider<MeterRegistry> provider;
 	private volatile MeterRegistry registry;
 
 	@Autowired
 	public OperationalMeters(@Value("${reservation.observability.enabled:false}") boolean enabled,
+			@Value("${reservation.cache.enabled:true}") boolean cacheEnabled,
 			ObjectProvider<MeterRegistry> registry) {
 		this.enabled = enabled;
+		this.cacheEnabled = cacheEnabled;
 		this.provider = registry;
 	}
 
 	public OperationalMeters(MeterRegistry registry) {
 		this.registry = registry;
 		this.enabled = registry != null;
+		this.cacheEnabled = false;
 		this.provider = null;
 	}
 
@@ -47,7 +51,36 @@ public final class OperationalMeters implements SmartInitializingSingleton {
 	@Override
 	public void afterSingletonsInstantiated() {
 		// CachingConfigurer is instantiated during post-processor setup; do not resolve the registry there.
-		if (enabled && provider != null) registry = provider.getIfAvailable();
+		if (enabled && provider != null) {
+			registry = provider.getIfAvailable();
+			if (registry != null) registerAlertBaselines(registry);
+		}
+	}
+
+	private void registerAlertBaselines(MeterRegistry meters) {
+		// PromQL increase cannot see an initial burst if its first scrape already has a positive count.
+		// Register only the bounded alert inputs; no fake samples or Redis calls.
+		try {
+			if (cacheEnabled) {
+				for (String cache : DETAIL_CACHES) {
+					for (CacheOperation operation : CacheOperation.values()) {
+						meters.counter(CACHE + "errors", "cache", cache, "operation", tag(operation));
+					}
+				}
+			}
+			lockWaitTimer(meters, Acquire.REDIS_FAILURE);
+			lockHoldTimer(meters, Release.REDIS_FAILURE);
+		} catch (RuntimeException unavailable) {
+			// An unavailable meter must not block startup.
+		}
+	}
+
+	private Timer lockWaitTimer(MeterRegistry meters, Acquire outcome) {
+		return registerTimer(meters, CREATION + "lock.wait", WAIT, "outcome", tag(outcome));
+	}
+
+	private Timer lockHoldTimer(MeterRegistry meters, Release outcome) {
+		return registerTimer(meters, CREATION + "lock.hold", HOLD, "outcome", tag(outcome));
 	}
 
 	public void lookup(String cache, Lookup outcome) {
@@ -119,12 +152,16 @@ public final class OperationalMeters implements SmartInitializingSingleton {
 	private void timer(String meter, long elapsed, Duration[] buckets, String... tags) {
 		if (registry == null) return;
 		try {
-			var timer = Timer.builder(meter).tags(tags);
-			if (buckets != null) timer.serviceLevelObjectives(buckets);
-			timer.register(registry).record(elapsed, TimeUnit.NANOSECONDS);
+			registerTimer(registry, meter, buckets, tags).record(elapsed, TimeUnit.NANOSECONDS);
 		} catch (RuntimeException unavailable) {
 			// There are no network calls or retries in metric recording.
 		}
+	}
+
+	private Timer registerTimer(MeterRegistry meters, String meter, Duration[] buckets, String... tags) {
+		var timer = Timer.builder(meter).tags(tags);
+		if (buckets != null) timer.serviceLevelObjectives(buckets);
+		return timer.register(meters);
 	}
 
 	private static Duration[] millis(long... bounds) {
