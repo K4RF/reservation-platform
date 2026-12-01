@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  argumentsFor, checkManifest, checkResource, checkStay, hostEnv, K6, OWNED,
+  argumentsFor, checkManifest, checkResource, checkStay, GRAFANA_PROVISIONING, hostEnv, K6, OWNED,
   projectOf, SERVICES, servicesFor, volumesFor,
 } from "./config.mjs";
 import { kafkaLag, sample, summarize } from "./metrics.mjs";
@@ -49,7 +49,8 @@ function harnessHash() {
     "lifecycle-verification.mjs", "lifecycle-kafka.mjs", "k6/lifecycle.js", "k6/lifecycle-cases.js", "outbox-poll.mjs"];
   const sha = createHash("sha256");
   for (const file of files) sha.update(file + "\0" + hash(safeReal(join(loadDir, ...file.split("/")), "file")));
-  for (const file of ["compose.yaml", "prometheus.yml", "datasource.yml", "probe.mjs", "http-metrics-probe.mjs"])
+  for (const file of ["compose.yaml", "prometheus.yml", "datasource.yml", "probe.mjs", "http-metrics-probe.mjs",
+    "operations-probe.mjs", ...Object.values(GRAFANA_PROVISIONING)])
     sha.update("monitoring/" + file + "\0" + hash(safeReal(join(monitorDir, file), "file")));
   return sha.digest("hex");
 }
@@ -91,7 +92,8 @@ function openRun(runtime, m) {
   const allowedVolumes = volumesFor(expected);
   const monitorSources = { scrape: join(dir, "scrape.secret"), grafana: join(dir, "grafana.secret"),
     mysql: join(dir, "mysql.secret"),
-    prometheus: join(monitorDir, "prometheus.yml"), datasource: join(monitorDir, "datasource.yml") };
+    prometheus: join(monitorDir, "prometheus.yml"), datasource: join(monitorDir, "datasource.yml"),
+    provisioning: Object.fromEntries(Object.entries(GRAFANA_PROVISIONING).map(([dest, file]) => [dest, join(monitorDir, file)])) };
   const env = { ...hostEnv, LOAD_ID: id, LOAD_RESULTS: results,
     LOAD_JAR: join(root, "backend", "build", "libs", m.jar), LOAD_CACHE: String(m.cache !== "off"),
     ...(m.workload.detail ? { LOAD_DETAIL_TTL: String(detailTtlMs(m.profile)) + "ms" } : {}),
@@ -216,8 +218,60 @@ function openRun(runtime, m) {
     resources(true);
     return httpMetricProbe(false, { before, after, histogram: m.httpMetrics === "histogram" });
   }
+  function operations(mode) {
+    resources(mode !== "states");
+    const password = readFileSync(safeReal(monitorSources.grafana, "file"), "utf8").trim();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(password)) throw new Error("Invalid scoped Grafana credential");
+    const source = readFileSync(safeReal(join(monitorDir, "operations-probe.mjs"), "file"), "utf8");
+    const input = source + "\nconsole.log(JSON.stringify(await operationsProbe(" +
+      JSON.stringify(password) + "," + JSON.stringify(mode) + ")));";
+    return JSON.parse(compose(["exec", "-T", "fixture", "node", "--input-type=module", "-"],
+      { label: "Internal Grafana verification", input, timeout: 30_000 }));
+  }
   return { dir, results, docker, compose, composeArgs, env, resources, sql, fixture, monitor, removeCredentials,
-    httpCheckpoint, httpWindow, provisionMysqlObserver, context: runtime.context };
+    httpCheckpoint, httpWindow, operations, provisionMysqlObserver, context: runtime.context };
+}
+
+async function exerciseAlerts(run, m) {
+  // This intentionally interrupts only two owned containers, with no generator or user workload running.
+  const evidence = {};
+  async function expect(stage, predicate, maxMs) {
+    const deadline = Date.now() + maxMs;
+    do {
+      const sample = run.operations("states");
+      if (predicate(sample)) { evidence[stage] = sample; return; }
+      await delay(3000);
+    } while (Date.now() < deadline);
+    throw new Error("Grafana alert stage not observed: " + stage);
+  }
+  async function interrupt(service, check) {
+    const own = run.resources(true);
+    const id = own.services[service].Id;
+    if (id !== m.resources[service] || own.services.k6?.State.Running) throw new Error("Fault scope unavailable");
+    try {
+      run.docker(["stop", "--time", "5", id], { label: "Stop owned " + service });
+      await check();
+    } finally {
+      const current = run.resources().services[service];
+      if (current?.Id !== id) throw new Error("Original alert verification target no longer exists");
+      if (!current.State.Running) run.docker(["start", id], { label: "Restart same owned " + service });
+    }
+  }
+  const idle = s => s.scrape.state === "inactive" && s.scrape.health === "ok" && s.latency.health === "ok";
+  try {
+    await expect("initial", idle, 60_000);
+    await interrupt("backend", async () => {
+      await expect("pending", s => s.scrape.state === "pending", 65_000);
+      await expect("firing", s => s.scrape.state === "firing", 65_000);
+      await expect("noData", s => s.latency.alerts.includes("DatasourceNoData"), 95_000);
+    });
+    await expect("recovery", idle, 110_000);
+    await interrupt("prometheus", () => expect("error", s => s.scrape.alerts.includes("DatasourceError"), 150_000));
+    await expect("datasourceRecovery", idle, 110_000);
+  } finally {
+    json(join(run.dir, "alert-verification.json"), evidence);
+  }
+  console.log(JSON.stringify(evidence));
 }
 
 function withLock(run, fn) {
@@ -754,6 +808,12 @@ try {
         if (!m.monitoring || !["prepared", "passed"].includes(m.state) || harnessHash() !== m.harnessSha256)
           throw new Error("An unchanged prepared or passed monitoring run is required");
         console.log(JSON.stringify(await run.monitor()));
+      }
+      if (["dashboard-check", "alerts-check"].includes(options.action)) {
+        if (!m.monitoring || !["prepared", "passed"].includes(m.state) || harnessHash() !== m.harnessSha256)
+          throw new Error("An unchanged prepared or passed monitoring run is required");
+        if (options.action === "dashboard-check") console.log(JSON.stringify(run.operations("panels")));
+        else await exerciseAlerts(run, m);
       }
       if (options.action === "cleanup") {
         if (run.resources().services.k6?.State.Running) throw new Error("Stop the owned generator first");
