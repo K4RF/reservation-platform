@@ -41,6 +41,8 @@ export async function httpWindow({ before, after, histogram }, fetchImpl = fetch
   const buckets = "http_server_requests_seconds_bucket";
   const byLe = delta(buckets, " by (le)");
   const infinity = selector.slice(0, -1) + ',le="+Inf"}';
+  const expectedConflict = selector.slice(0, -1) + ',status="409",outcome="EXPECTED_REJECTION"}';
+  const serverErrors = selector.slice(0, -1) + ',outcome="SERVER_ERROR"}';
   const read = (q) => scalar(q, fetchImpl);
   const [started, ended, count, seconds, inf] = await Promise.all([
     read(at("process_start_time_seconds", before)), read(at("process_start_time_seconds", after)),
@@ -54,7 +56,14 @@ export async function httpWindow({ before, after, histogram }, fetchImpl = fetch
   if (percentiles && (percentiles.some((value) => value === null || value < 0) ||
       percentiles[0] > percentiles[1] || percentiles[1] > percentiles[2]))
     throw new Error("Invalid HTTP quantiles");
+  const [conflicts, errors, commits] = await Promise.all([
+    read(delta(countName, "", expectedConflict)), read(delta(countName, "", serverErrors)),
+    read(delta("reservation_creation_commit_total")),
+  ]);
+  if ([conflicts, errors, commits].some(n => n !== null && (!Number.isSafeInteger(n) || n < 0)) ||
+      (conflicts ?? 0) + (errors ?? 0) > count || (commits ?? 0) > count)
+    throw new Error("Inconsistent HTTP/business result counters");
   return { before, after, count, seconds, meanSeconds: count ? seconds / count : null,
     quantiles: percentiles && { p50: percentiles[0], p95: percentiles[1], p99: percentiles[2] },
-    p99Sparse: count < 100 };
+    p99Sparse: count < 100, expectedConflicts: conflicts ?? 0, serverErrors: errors ?? 0, creationCommits: commits };
 }

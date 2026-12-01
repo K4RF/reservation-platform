@@ -663,6 +663,19 @@ async function execute(run, m, path) {
     let activePolls;
     let journeyCache;
     let httpEvidence;
+    const verifyHttpWindow = (summary, dbCommits) => {
+      if (!m.httpMetrics) return;
+      const k6ExpectedConflicts = Object.values(summary.codes).flatMap(Object.entries)
+        .filter(([tag]) => /^409\/[^/]+\/expected_rejection$/.test(tag)).reduce((n, [, count]) => n + count, 0);
+      const k65xx = Object.values(summary.http).flatMap(Object.entries)
+        .filter(([status]) => /^5\d\d$/.test(status)).reduce((n, [, count]) => n + count, 0);
+      report("http-metrics.json", { mode: m.httpMetrics, ...httpEvidence, k6Count: summary.count,
+        k6TransportErrors: summary.transportErrors, k6Timeouts: summary.timeouts, dbCommits, k6ExpectedConflicts, k65xx });
+      if (!httpEvidence || summary.transportErrors || summary.timeouts || httpEvidence.count !== summary.count ||
+          httpEvidence.expectedConflicts !== k6ExpectedConflicts || httpEvidence.serverErrors !== k65xx ||
+          (dbCommits > 0 ? httpEvidence.creationCommits !== dbCommits : (httpEvidence.creationCommits ?? 0) !== 0))
+        throw new Error("HTTP window differs from k6 or durable creation count; never replay failed operations");
+    };
     const measure = async () => {
       if (existsSync(stop)) throw new Error("Stopped before starting k6");
       if (detail) sqlBefore = detailSnapshot(run);
@@ -683,6 +696,11 @@ async function execute(run, m, path) {
       if (pollsBefore) activePolls = pollDelta(pollsBefore, pollSnapshot(run.sql));
       if (cacheBefore) journeyCache = redisDetailDelta(cacheBefore, redisDetailCounters(run));
       if (m.httpMetrics) httpEvidence = run.httpWindow(beforeHttp, await run.httpCheckpoint());
+      if (m.httpMetrics || m.profile === "read-heavy") {
+        const output = run.docker(["logs", "--since", m.measurement.startedAt,
+          "--until", m.measurement.endedAt, m.resources.backend], { label: "Measured log totals" });
+        report("measurement-logs.json", { bytes: Buffer.byteLength(output), lines: lines(output).length });
+      }
       return code;
     };
     const catalogBefore = m.workload.catalog && catalogSqlSnapshot(run.sql);
@@ -701,6 +719,8 @@ async function execute(run, m, path) {
       let summary;
       try {
         summary = await finishLifecycle(run, m, { first, previous, offsets, pre, code, measureError, report });
+        const durable = readJson(safeReal(join(run.results, "verification.json"), "file"));
+        verifyHttpWindow(summary, durable.after.reservations - durable.before.reservations);
       } catch (verificationFailure) {
         if (m.monitoring) await finishMonitoring().catch(() => {});
         throw verificationFailure;
@@ -743,12 +763,7 @@ async function execute(run, m, path) {
     if (measureError) throw measureError;
     const result = summarize(safeReal(join(run.results, "raw.jsonl"), "file"), m.workload);
     report("summary.json", result);
-    if (m.httpMetrics) {
-      report("http-metrics.json", { mode: m.httpMetrics, ...httpEvidence, k6Count: result.count,
-        k6TransportErrors: result.transportErrors, k6Timeouts: result.timeouts });
-      if (result.transportErrors || httpEvidence.count !== result.count)
-        throw new Error("HTTP window count differs from k6; never replay failed operations");
-    }
+    verifyHttpWindow(result, post.db.reservations - pre.db.reservations);
     if (creation) {
       const server = settled.observation.total;
       const { counts, errors } = reconciled;

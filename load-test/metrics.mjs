@@ -130,6 +130,8 @@ export function summarize(rawPath, workload) {
     return { n, p50: p(0.50), p95: p(0.95), p99: p(0.99), p99Sparse: n < 100,
       rpsOverRun: elapsedSeconds ? n / elapsedSeconds : null };
   }
+  const overall = Object.values(durations).flat();
+  const latencyMs = overall.length ? summarizeTimings(overall) : null;
   for (const [key, values] of Object.entries(durations)) {
     const failures = Object.entries(http[key] ?? {}).reduce((n, [status, value]) => n + (Number(status) >= 400 || status === "0" ? value : 0), 0);
     durations[key] = { ...summarizeTimings(values), httpErrorRate: failures / values.length };
@@ -140,7 +142,7 @@ export function summarize(rawPath, workload) {
       .reduce((total, [, stats]) => total + stats.n, 0);
     return [name, { seconds, requests, rpsOverStageWindow: requests / seconds }];
   }));
-  return { count, elapsedSeconds, rpsOverRun: elapsedSeconds ? count / elapsedSeconds : null,
+  return { count, elapsedSeconds, rpsOverRun: elapsedSeconds ? count / elapsedSeconds : null, latencyMs,
     offeredIterations, scenarioIterations, dropped, transportErrors, timeouts, transportCodes: errors,
     durations, outcomes, http, operations, codes, ...(workload.stages ? { stages } : {}) };
 }
