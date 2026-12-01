@@ -1,5 +1,46 @@
 # 격리 모니터링 실행과 복구 (#358)
 
+## Grafana
+
+`prepare --monitoring=on` 실행 후 `dashboard-check <run-id> --confirm=<run-id>`가 대시보드,
+규칙, mute 정책을 읽고 provision된 PromQL을 실제 실행한다. 출력에는 패널별 유효 시계열 수와
+단일 표본의 값만 있다. 조회 및 경보 정책은 [#364 카탈로그](dashboards-alerts.md)를 참고한다.
+호스트 포트를 새로 열지 않는다. `alerts-check <run-id> --confirm=<run-id>`는 **장애 실험**
+전용 명령이다. run lock을 잡고 generator가 없을 때 같은 격리 run의 backend·Prometheus만
+차례로 중지·재시작하며 `alert-verification.json`에 관측 상태를 기록한다. 개발 스택에는 사용하지
+않는다. 검증이 실패해도 자동으로 쓰기를 재실행하지 않는다. 상태 확인 후 소유 스택만 정리한다.
+
+### Scrape
+
+먼저 `up`과 scrape duration을 확인한다. 타깃 down/missing과 Grafana의 datasource Error를
+구분한다. 격리 backend 상태·인증·3초 timeout·2,000 sample 상한을 점검한다.
+
+### Collectors
+
+Scrape가 정상일 때만 MySQL·Outbox·Kafka의 마지막 성공 시각을 확인한다. freshness가 35초를
+넘으면 gauge를 정상 0으로 해석하지 않는다. 설정·DB observer 권한·Kafka group 조회 권한을 확인한다.
+
+### HTTP
+
+Count와 bucket의 20건 floor를 확인한 뒤 5xx, 기대 409, latency의 분포를 구분한다.
+HTTP 전송 오류는 k6에서 확인하고 상관 ID는 로그에서 찾는다. 불명확한 쓰기는 재생하지 않는다.
+
+### DB
+
+Hikari pending, active/max, 획득 timeout을 같은 pool 단위에서 비교한다. MySQL 연결/락
+스냅샷과 repository timer를 함께 읽되 풀 포화만으로 DB 장애를 단정하지 않는다.
+
+### Redis
+
+Cache lookup error/DB fallback과 Room lock Redis 실패·경합을 구분한다.
+HTTP 503 뒤에는 커밋이 이미 끝났을 수 있으므로 [로그와 지표](request-logging.md)를 대조한다.
+
+### Kafka
+
+Oldest/pending, committed lag, send ACK, Outbox/Consumer 원장 및 DLT를 분리해서 본다.
+No Data는 lag=0이 아니고 lag=0도 순서 보장이 아니다. [Kafka 증거 경계](kafka-outbox.md)를
+참고한다. DLT와 결과가 불명확한 요청은 자동 재전송하지 않는다.
+
 이 절차는 기존 [부하 runner](../../load-test/README.md)와 같이 전용 Compose만 사용한다. 개발 DB, 공유
 볼륨, 운영 대상, 원격 Docker, 수동 외부 컨테이너 attach는 금지한다. Dashboard/UI는 호스트에 열지 않는다.
 Docker Linux 엔진에 6 vCPU 및 6 GiB 이상을 제공하고, Node.js 24와 Java 21을 사용한다.

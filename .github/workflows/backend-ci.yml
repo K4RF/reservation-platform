@@ -73,3 +73,11 @@ jobs:
 
       - name: Test runner contracts
         run: node --test load-test/*.test.mjs
+
+      - name: Evaluate dashboard and alert PromQL fixtures
+        run: |
+          node infra/observability/promql-fixtures.mjs "$RUNNER_TEMP/reservation-promql.json"
+          docker run --rm --network none --entrypoint /bin/promtool \
+            --mount "type=bind,source=$RUNNER_TEMP/reservation-promql.json,target=/fixtures.json,readonly" \
+            prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9 \
+            test rules /fixtures.json

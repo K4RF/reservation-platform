@@ -59,6 +59,7 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SMTP_ENABLED: "false"
     volumes:
       - type: bind
         source: ${LOAD_MONITOR_CONFIG:?}/datasource.yml
@@ -68,6 +69,21 @@ services:
       - type: bind
         source: ${LOAD_GRAFANA_FILE:?}
         target: /run/monitoring/grafana.secret
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${LOAD_MONITOR_CONFIG:?}/dashboard-provider.yml
+        target: /etc/grafana/provisioning/dashboards/reservation.yml
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${LOAD_MONITOR_CONFIG:?}/dashboard.json
+        target: /var/lib/grafana/reservation-dashboards/operations.json
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${LOAD_MONITOR_CONFIG:?}/alerting.json
+        target: /etc/grafana/provisioning/alerting/reservation.json
         read_only: true
         bind: { create_host_path: false }
       - grafana-data:/var/lib/grafana

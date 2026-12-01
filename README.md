@@ -396,7 +396,7 @@ f0.6.0에서 실기기·외부 인증·서비스 자산과 최종 사용자 UX�
 - Access Token 블랙리스트, 추가 OAuth2 Provider, 서버 요청 멱등성
 - 변경·취소 재시도, Retry Backoff/Jitter, 분산 락 범위 확대
 - 외부 Kafka 후처리, 자동 DLT 재처리, Outbox/처리 이력 Cleanup
-- Grafana Dashboard/Alert 및 외부 로그 보관·분산 tracing. 현재 [구조 로그와 HTTP→eventId 연결](docs/observability/request-logging.md)은 구현되어 있습니다.
+- 외부 로그 보관·분산 tracing과 외부 알림 전송. 격리 [Grafana Dashboard/Alert](docs/observability/dashboards-alerts.md)와 [구조 로그](docs/observability/request-logging.md)는 구현되어 있습니다.
 - 정식 DB Migration 도구, 운영 규모 단계별 부하 검증, CD·운영 배포
 
 현재 전략 비교는 전체 사용자 부하 테스트나 API SLO를 증명하지 않습니다.

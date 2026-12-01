@@ -2,6 +2,11 @@ import { plan } from "./k6/profiles.js";
 
 export const OWNED = "reservation.load.run";
 export const SERVICES = ["mysql", "redis", "kafka", "backend", "fixture"];
+export const GRAFANA_PROVISIONING = {
+  "/etc/grafana/provisioning/dashboards/reservation.yml": "dashboard-provider.yml",
+  "/var/lib/grafana/reservation-dashboards/operations.json": "dashboard.json",
+  "/etc/grafana/provisioning/alerting/reservation.json": "alerting.json",
+};
 export const MONITOR_IMAGES = {
   prometheus: "prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9",
   grafana: "grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101",
@@ -40,8 +45,8 @@ function checkHttpMetrics(profile, monitoring, value) {
     throw new Error("HTTP metric verification requires monitored read-heavy or mixed with base or histogram");
 }
 export function argumentsFor([action, ...args]) {
-  if (!["prepare", "run", "stop", "reset", "cleanup", "monitor-check"].includes(action))
-    throw new Error("Use prepare, run, stop, reset, cleanup or monitor-check (see load-test/README.md)");
+  if (!["prepare", "run", "stop", "reset", "cleanup", "monitor-check", "dashboard-check", "alerts-check"].includes(action))
+    throw new Error("See load-test/README.md for supported commands");
   const supported = action === "prepare" ?
     ["confirm", "seed", "stay", "profile", "cache", "room", "catalog-size", "outbox-poll", "monitoring", "http-metrics"] : ["confirm"];
   const id = action === "prepare" ? null : validateId(args.shift());
@@ -123,7 +128,8 @@ export function checkResource(record, expectedId, kind, services = SERVICES, mon
       prometheus: { "/run/monitoring/scrape.secret": monitorSources.scrape,
         "/etc/prometheus/prometheus.yml": monitorSources.prometheus },
       grafana: { "/run/monitoring/grafana.secret": monitorSources.grafana,
-        "/etc/grafana/provisioning/datasources/reservation.yml": monitorSources.datasource },
+        "/etc/grafana/provisioning/datasources/reservation.yml": monitorSources.datasource,
+        ...Object.fromEntries(Object.keys(GRAFANA_PROVISIONING).map(dest => [dest, monitorSources.provisioning?.[dest]])) },
     }[service] ?? {};
     const mounts = record.Mounts ?? [];
     const monitorVolumes = { prometheus: "/prometheus", grafana: "/var/lib/grafana" };
