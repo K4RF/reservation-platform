@@ -64,3 +64,26 @@ API 응답·실제 업무 커밋/복구 시각을 동일하게 해석하지 않�
   process-local Outbox poll 누적값은 159→45, Consumer commit 시계열은 7→미수집이었다.
   DB pending은 0으로 돌아왔고, 애플리케이션 재시작 직전에 남겨 둔 PENDING 발행 시험은 별개로
   이 실행에서 수행하지 않았다.
+
+### Kafka: drain 성공, 순서 검증 실패
+
+실 broker 중단 중 SQL과 Prometheus에서 pending 3건을 확인했다. 최초 일치 표본의 oldest age는
+9.65초였고 당시 producer 오류는 1건이었다. broker 복구 뒤 읽은 누적 send 오류는 4건이었다. 복구 후 SQL의
+Outbox·Consumer 원장은 시드 포함 각각 7건, Prometheus ACK·PUBLISHED commit·ledger commit도
+각각 7건이었다. 2.581초 drain 대조가 끝난 뒤 pending·세 파티션 lag는 모두 0이고 DLT 증가가 없었다.
+짧은 중단 표본에서 oldest·committed lag 경보는 발화하지 않았다.
+
+그럼에도 key `5`의 DB 기록 순서 `CREATED → CHANGED → CANCELLED`가 브로커에서 뒤집혔다.
+러너는 `broker_recovery_ordering_failure`로 분류하고 **실패 종료**했다.
+`lifecycle-broker.json`에는 합성 eventId 전체와 expected·actual을 남기지만 payload는 남기지 않는다.
+
+| Partition / offset | 최초 전달 | 합성 eventId 앞부분 |
+| --- | --- | --- |
+| 0 / 1 | CHANGED | `7247d57b` |
+| 0 / 2 | CANCELLED | `33079b04` |
+| 0 / 3 | CREATED | `251835ef` |
+
+[v0.7.0 운영 복구 범위](https://github.com/K4RF/reservation-platform/milestone/23)로 이관한다.
+후속 검증은 send 실패 뒤 같은 aggregate의 다음 이벤트가 먼저 발행되는 조건과 실패 이벤트의
+복구 정책을 계약화해야 한다. 현재 감사 로그 stub을 순서 의존 업무 handler로 바꾸거나 재전송을
+붙이기 전 별도 설계·검증이 필요하다.
