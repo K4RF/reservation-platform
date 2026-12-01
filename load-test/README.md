@@ -79,6 +79,10 @@ ID를 사용한다. 같은 seed·날짜·설정으로 다시 준비하려면 `re
 포함된다. 기존 구간별 SQL 진단과 snapshot의 시간 경계는 다르며 DB 계측용 자격증명은 cleanup에서 제거된다.
 [캐시·생성 지표](../docs/observability/cache-lock-metrics.md)의 `operational`도 동일 snapshot에 담긴다.
 기존 SQL/이벤트/생성 실행기 집계와 누적값을 혼합하거나 동일 요청을 재생하지 않는다.
+[#364 Grafana 대시보드와 경보](../docs/observability/dashboards-alerts.md)는 이 overlay에 자동 구성된다.
+`dashboard-check <run-id> --confirm=<run-id>`는 모든 패널/경보 쿼리를 읽기 전용으로 검사한다.
+`alerts-check <run-id> --confirm=<run-id>`는 **전용 장애 시험**으로 해당 스택의 backend·Prometheus를
+중지·복구한다. 상태 기록은 run 디렉터리의 `alert-verification.json`에만 남고 외부 알림은 발송하지 않는다.
 
 ## 데이터와 단계
 
