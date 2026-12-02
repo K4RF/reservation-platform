@@ -382,8 +382,10 @@ Before completing a change:
   The issue-133 Consumer idempotency upgrade creates `processed_reservation_events`;
   historical processing results are not reconstructed or backfilled.
   Historical per-night prices and past cancellation results cannot be inferred
-  exactly and are intentionally not backfilled. A formal migration tool and
-  `ddl-auto=validate` production policy are not implemented yet.
+  exactly and are intentionally not backfilled. #376 adds explicit Flyway V1/V2
+  migration and a validate-only `schema-managed` profile; local defaults are unchanged.
+  Follow `docs/erd/schema-migration.md`; do not apply to a development/production DB
+  or modify an applied migration. Deployment configuration and grants are separate.
 - Email/password and Google OAuth2 login issue Access and Refresh Tokens. Refresh
   Tokens are stored as `refresh:{memberId}` in Redis with matching TTL and are
   validated for Access Token reissue.
