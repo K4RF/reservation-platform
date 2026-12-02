@@ -384,10 +384,9 @@ Database만으로 확정할 수 없어 Backfill하지 않습니다. 처리 이�
 않으며 Kafka Retention·Replay 기간과 Outbox 보존 정책을 함께 확정한 뒤 Cleanup을
 도입해야 합니다.
 
-현재 프로젝트에는 Flyway 같은 Migration 도구가 없습니다. 이 SQL은 기존 개발
-DB 보강을 위한 명시적 일회성 스크립트이며 애플리케이션 시작 시 자동 실행되지
-않습니다. 운영 배포 전에는 정식 Migration 도구 도입, Schema baseline 작성,
-`ddl-auto=validate` 전환을 별도 ADR과 Issue로 결정해야 합니다.
+위 SQL은 기존 개발 DB의 일회성 보강 자료이며 애플리케이션 시작 시 자동 실행되지 않습니다.
+[#376 Flyway 관리형 절차](schema-migration.md)는 신규 DB와 지원하는 기존 구조의 명시적 baseline을
+구분합니다. 관리형 DB에는 보강 SQL을 중복 실행하지 않으며, 앱은 `schema-managed`에서 검증만 합니다.
 
 기존 Volume의 `social_accounts.member_id` FK는 Hibernate가 과거에 생성한 이름을
 유지할 수 있습니다. 제약의 대상과 동작은 동일하며, 새 Schema에서는 Entity에
@@ -396,8 +395,8 @@ DB 보강을 위한 명시적 일회성 스크립트이며 애플리케이션 �
 `room_daily_prices`는 기존 테이블 변경이 아닌 새 테이블이므로 현재 개발 설정의
 `ddl-auto=update`에서 생성됩니다. `room_inventories.sale_status`는 기존 테이블을
 변경하므로 데이터가 있는 개발 DB에는 위 일회성 SQL을 검토해 적용합니다. 데이터가
-있는 환경이나 운영 환경에는 자동 Schema 갱신을 의존하지 말고 정식 Migration 도입
-후 동일한 FK·UNIQUE·CHECK와 enum 허용값을 명시적으로 적용해야 합니다.
+있는 환경이나 운영 환경에는 자동 Schema 갱신을 의존하지 말고 [버전 관리 절차](schema-migration.md)의
+FK·UNIQUE·CHECK 및 enum 지원 범위를 확인해야 합니다.
 
 `accommodation_booking_policies`도 기존 테이블을 변경하지 않는 새 테이블입니다.
 현재 개발 환경에서는 `ddl-auto=update`로 생성되지만, 운영 환경에서는 위와 같은

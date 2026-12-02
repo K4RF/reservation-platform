@@ -234,6 +234,8 @@ Backend는 기본적으로 `localhost:3307`의 Compose MySQL에 연결합니다.
 기존 DB Volume을 재사용하면 [DB 구조·업그레이드 안내](docs/erd/database-schema.md)를
 먼저 확인하세요. `ddl-auto=update`만으로 기존 데이터·제약조건의 모든 변경이 반영되지는 않습니다.
 테스트나 초기화를 위해 기존 DB/Volume을 삭제하지 않습니다.
+버전 관리 환경은 [Flyway 실행·복구 절차](docs/erd/schema-migration.md)를 따릅니다.
+앱은 `schema-managed` 프로필에서 DDL을 적용하지 않고 Hibernate 매핑을 검증합니다.
 
 ### 4. Backend 실행
 
@@ -398,7 +400,7 @@ f0.6.0에서 실기기·외부 인증·서비스 자산과 최종 사용자 UX�
 - 변경·취소 재시도, Retry Backoff/Jitter, 분산 락 범위 확대
 - 외부 Kafka 후처리, 자동 DLT 재처리, Outbox/처리 이력 Cleanup
 - 외부 로그 보관·분산 tracing과 외부 알림 전송. 격리 [Grafana Dashboard/Alert](docs/observability/dashboards-alerts.md)와 [구조 로그](docs/observability/request-logging.md)는 구현되어 있습니다.
-- 정식 DB Migration 도구, 운영 규모 단계별 부하 검증, CD·운영 배포
+- 운영 DB migration 적용과 배포 권한 검증, 운영 규모 단계별 부하 검증, CD·운영 배포
 
 현재 전략 비교는 전체 사용자 부하 테스트나 API SLO를 증명하지 않습니다.
 실제 Browser/Google E2E와 최종 반응형·시각 검수도 통합 테스트 기록과 구분해야 합니다.
