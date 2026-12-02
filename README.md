@@ -236,6 +236,9 @@ Backend는 기본적으로 `localhost:3307`의 Compose MySQL에 연결합니다.
 테스트나 초기화를 위해 기존 DB/Volume을 삭제하지 않습니다.
 버전 관리 환경은 [Flyway 실행·복구 절차](docs/erd/schema-migration.md)를 따릅니다.
 앱은 `schema-managed` 프로필에서 DDL을 적용하지 않고 Hibernate 매핑을 검증합니다.
+배포 환경은 [운영 프로필 및 비밀 관리 가이드](docs/architecture/production-configuration.md)를
+따릅니다. `production`은 개발 `.env`를 로드하지 않으며, `--check-production-config`로
+서비스 연결 없이 배포 구성을 먼저 확인할 수 있습니다.
 
 ### 4. Backend 실행
 

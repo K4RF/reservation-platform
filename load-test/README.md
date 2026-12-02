@@ -54,8 +54,8 @@ ID를 사용한다. 같은 seed·날짜·설정으로 다시 준비하려면 `re
 - `reservation-load-<id>`는 전용 internal bridge에만 붙으며 포트를 **전혀 publish하지 않는다**.
   MySQL 8.4·Redis 7.4·Kafka 4.3.1(단일 브로커·3 파티션)과 Media 볼륨을 공유하지 않는다.
 - 기존 격리 실행기의 임의 프로젝트/자격증명 방식을 재사용한다. Compose env 파일은 전용 빈 파일이다.
-  백엔드는 저장소가 보이지 않는 `/isolated`의 JAR만 읽고 classpath만 사용하는 동시에
-  `spring.config.import`를 빈 값으로 지정한다. 운영 공통 설정인 `observability.yaml`도
+  백엔드는 저장소가 보이지 않는 `/isolated`의 JAR와 classpath만 사용하고
+  `isolated` 프로필로 개발 `.env` import를 비활성화한다. 공통 `observability.yaml`도
   classpath에서만 명시적으로 읽는다. 두 후보 위치에 개발 `.env`가 없는지도 확인한다.
 - 시작·seed·부하·정리는 명시적 확인과 manifest가 필요하다. 이미 존재하는 이름/라벨, 외부 네트워크
   부착, 변경된 JAR나 컨테이너 ID, 원격 Docker를 거절한다. 가입 API로 만든 테스트 ADMIN

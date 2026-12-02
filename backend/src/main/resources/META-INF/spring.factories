@@ -1,0 +1,3 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+junsik.reservation.config.ProductionConfigurationCheck$PackagedConfiguration,\
+junsik.reservation.config.ProductionConfigurationCheck
