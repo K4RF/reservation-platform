@@ -1,0 +1,54 @@
+spring:
+  config:
+    import: optional:configtree:/run/secrets/reservation/
+  datasource:
+    url: ${DB_URL:}
+    username: ${MYSQL_USER:}
+    password: ${MYSQL_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: never
+  data:
+    redis:
+      host: ${REDIS_HOST:}
+      port: ${REDIS_PORT:}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: true
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:}
+            client-secret: ${GOOGLE_CLIENT_SECRET:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:}
+    security:
+      protocol: SSL
+    properties:
+      ssl.endpoint.identification.algorithm: https
+    ssl:
+      key-store-type: PKCS12
+      key-store-location: ${KAFKA_KEYSTORE_LOCATION:}
+      key-store-password: ${KAFKA_KEYSTORE_PASSWORD:}
+      key-password: ${KAFKA_KEYSTORE_PASSWORD:}
+    admin:
+      auto-create: false
+    listener:
+      auto-startup: ${reservation.kafka.enabled}
+
+jwt:
+  secret: ${JWT_SECRET:}
+
+reservation:
+  media:
+    root: ${MEDIA_STORAGE_ROOT:}
+  oauth2:
+    frontend-base-url: ${OAUTH2_FRONTEND_BASE_URL:}
+  kafka:
+    enabled: ${RESERVATION_KAFKA_ENABLED:true}
