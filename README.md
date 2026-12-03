@@ -39,7 +39,7 @@ Kafka 이벤트 처리를 단계적으로 적용했습니다. 프론트엔드에
 - 숙소 상세의 이용 안내에서 [현재 예약 정책](docs/architecture/accommodation-booking-policy.md)을 확인할 수 있습니다.
   숙박 기간과 사전 예약일을 안내하며, 실제 가용성과 예약 확정은 서버에서 판단합니다.
 - 숙소·객실 Media 읽기와 공통 이미지/Gallery, ADMIN 사진 관리 화면 연결
-- 대표 투숙객 정보를 포함한 예약 생성과 완료 결과 조회
+- 대표 투숙객 정보를 포함한 예약 생성과 [요청 키로 결과 확인](docs/api/reservation-creation-idempotency.md)
 - 본인 예약 목록·상세 조회, 일정 변경, 저장 취소 정책 확인 및 취소
 
 예약 조회·변경·취소는 JWT 소유자 기준입니다. `ADMIN`도 사용자 예약 영역에서는
@@ -400,7 +400,7 @@ f0.6.0에서 실기기·외부 인증·서비스 자산과 최종 사용자 UX�
 
 - 결제/PG 연동, 실제 환불 처리, 취소 전 금액 견적 API
 - 취소 정책 직접 조회 API, 전체 사용자 예약 관리, 새로고침 후 인증 복원
-- Access Token 블랙리스트, 추가 OAuth2 Provider, 서버 요청 멱등성
+- Access Token 블랙리스트, 추가 OAuth2 Provider, 예약 변경·취소 요청 멱등성
 - 변경·취소 재시도, Retry Backoff/Jitter, 분산 락 범위 확대
 - 외부 Kafka 후처리, 자동 DLT 재처리, Outbox/처리 이력 Cleanup
 - 외부 로그 보관·분산 tracing과 외부 알림 전송. 격리 [Grafana Dashboard/Alert](docs/observability/dashboards-alerts.md)와 [구조 로그](docs/observability/request-logging.md)는 구현되어 있습니다.
@@ -410,8 +410,8 @@ f0.6.0에서 실기기·외부 인증·서비스 자산과 최종 사용자 UX�
 실제 Browser/Google E2E와 최종 반응형·시각 검수도 통합 테스트 기록과 구분해야 합니다.
 
 예약 생성의 `503 INVENTORY_013`은 Commit 뒤 락 해제 실패에서도 발생할 수 있습니다.
-Frontend는 이 응답을 결과 불명으로 처리해 재제출을 잠그고 본인 예약 확인을 안내합니다.
-서버의 예약 생성 멱등성은 별도 과제입니다.
+Frontend는 이 응답을 결과 불명으로 처리해 재제출을 잠그고, 같은 요청 키의 결과를 GET으로
+확인합니다. 서버는 키를 제공한 동일 회원의 생성 요청을 24시간 보호합니다.
 
 ## 개발 규칙
 
