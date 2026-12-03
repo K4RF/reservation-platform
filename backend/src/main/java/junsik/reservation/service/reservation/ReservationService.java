@@ -4,6 +4,8 @@ import junsik.reservation.service.accommodation.AccommodationBookingPolicyServic
 import junsik.reservation.service.accommodation.AccommodationCancellationPolicyService;
 import junsik.reservation.service.room.RoomDailyPriceService;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,7 +15,11 @@ import java.util.stream.Stream;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import junsik.reservation.dto.common.response.CursorPageResponse;
@@ -28,6 +34,7 @@ import junsik.reservation.entity.reservation.CancellationPolicySnapshot;
 import junsik.reservation.entity.member.Member;
 import junsik.reservation.entity.reservation.Reservation;
 import junsik.reservation.entity.reservation.ReservationCancellationQuote;
+import junsik.reservation.entity.reservation.ReservationCreationClaim;
 import junsik.reservation.entity.reservation.ReservationPeriod;
 import junsik.reservation.entity.reservation.ReservationPriceSnapshot;
 import junsik.reservation.entity.reservation.RepresentativeGuest;
@@ -43,12 +50,15 @@ import junsik.reservation.event.reservation.ReservationEventPublisher;
 import junsik.reservation.global.exception.BusinessException;
 import junsik.reservation.repository.MemberRepository;
 import junsik.reservation.repository.ReservationRepository;
+import junsik.reservation.repository.ReservationCreationClaimRepository;
 import junsik.reservation.repository.ReservationSpecifications;
 import junsik.reservation.repository.RoomInventoryRepository;
 import junsik.reservation.repository.RoomRepository;
 
 @Service
 public class ReservationService {
+
+	private static final Duration CREATION_RESULT_RETENTION = Duration.ofHours(24);
 
 	private final ReservationRepository reservationRepository;
 	private final MemberRepository memberRepository;
@@ -61,6 +71,8 @@ public class ReservationService {
 	private final ReservationNumberGenerator reservationNumberGenerator;
 	private final ReservationEventFactory reservationEventFactory;
 	private final ReservationEventPublisher reservationEventPublisher;
+	private final ReservationCreationClaimRepository creationClaims;
+	private final Clock clock;
 
 	public ReservationService(
 			ReservationRepository reservationRepository,
@@ -73,7 +85,9 @@ public class ReservationService {
 			AccommodationCancellationPolicyService accommodationCancellationPolicyService,
 			ReservationNumberGenerator reservationNumberGenerator,
 			ReservationEventFactory reservationEventFactory,
-			ReservationEventPublisher reservationEventPublisher
+			ReservationEventPublisher reservationEventPublisher,
+			ReservationCreationClaimRepository creationClaims,
+			Clock clock
 	) {
 		this.reservationRepository = reservationRepository;
 		this.memberRepository = memberRepository;
@@ -86,6 +100,32 @@ public class ReservationService {
 		this.reservationNumberGenerator = reservationNumberGenerator;
 		this.reservationEventFactory = reservationEventFactory;
 		this.reservationEventPublisher = reservationEventPublisher;
+		this.creationClaims = creationClaims;
+		this.clock = clock;
+	}
+
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public ReservationResponse createWithIntent(Long memberId, CreateReservationRequest request,
+			ReservationCreationIntent intent) {
+		if (!memberRepository.existsById(memberId)) throw new BusinessException(MemberErrorCode.NOT_FOUND);
+		var now = clock.instant();
+		var claim = new ReservationCreationClaim(memberId, intent.keyHash(), intent.fingerprint(),
+				now.plus(CREATION_RESULT_RETENTION));
+		try {
+			// Skip DELETE for missing keys: a locking search for an absent key can acquire a gap lock in MySQL.
+			if (creationClaims.existsByMemberIdAndKeyHashAndExpiresAtLessThanEqual(memberId, intent.keyHash(), now)) {
+				creationClaims.deleteExpiredKey(memberId, intent.keyHash(), now);
+			}
+			// Flush the unique claim before any inventory change or Outbox insert.
+			creationClaims.saveAndFlush(claim);
+		} catch (DataIntegrityViolationException collision) {
+			throw new ReservationCreationResults.ClaimConflict(collision);
+		} catch (PessimisticLockingFailureException | QueryTimeoutException waiting) {
+			throw new BusinessException(ReservationErrorCode.CREATION_IN_PROGRESS);
+		}
+		ReservationResponse result = create(memberId, request);
+		claim.complete(result.reservationId(), clock.instant().plus(CREATION_RESULT_RETENTION));
+		return result;
 	}
 
 	@Transactional

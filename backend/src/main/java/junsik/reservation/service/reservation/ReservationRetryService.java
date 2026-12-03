@@ -1,5 +1,7 @@
 package junsik.reservation.service.reservation;
 
+import java.util.function.Supplier;
+
 import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -33,6 +35,14 @@ public class ReservationRetryService implements ReservationCreator {
 
 	@Override
 	public ReservationResponse create(Long memberId, CreateReservationRequest request) {
+		return retry(() -> reservationService.create(memberId, request));
+	}
+
+	ReservationResponse create(Long memberId, CreateReservationRequest request, ReservationCreationIntent intent) {
+		return retry(() -> reservationService.createWithIntent(memberId, request, intent));
+	}
+
+	private ReservationResponse retry(Supplier<ReservationResponse> create) {
 		boolean trace = ReservationCreationMeasurement.LOGGER.isTraceEnabled();
 		boolean measure = trace || meters.enabled();
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -40,7 +50,7 @@ public class ReservationRetryService implements ReservationCreator {
 			long started = measure ? System.nanoTime() : 0L;
 			Attempt outcome = Attempt.FAILURE;
 			try {
-				ReservationResponse response = reservationService.create(memberId, request);
+				ReservationResponse response = create.get();
 				outcome = Attempt.RETURNED;
 				return response;
 			} catch (ObjectOptimisticLockingFailureException exception) {

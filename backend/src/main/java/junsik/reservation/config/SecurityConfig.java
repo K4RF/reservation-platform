@@ -135,8 +135,8 @@ public class SecurityConfig {
 		var config = new CorsConfiguration();
 		config.setAllowedOrigins(List.of(origin));
 		config.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"));
-		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match", "X-Correlation-ID"));
-		config.setExposedHeaders(List.of("ETag", "X-Correlation-ID"));
+		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match", "Idempotency-Key", "X-Correlation-ID"));
+		config.setExposedHeaders(List.of("ETag", "Location", "X-Correlation-ID"));
 		config.setAllowCredentials(false);
 		config.setMaxAge(300L);
 		var source = new UrlBasedCorsConfigurationSource();

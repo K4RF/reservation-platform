@@ -1,5 +1,7 @@
 package junsik.reservation.service.reservation;
 
+import java.util.function.Supplier;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -35,13 +37,17 @@ public class ReservationCreationCoordinator {
 	}
 
 	public ReservationResponse create(Long memberId, CreateReservationRequest request) {
+		return createWithLock(request.roomId(), () -> reservationCreator.create(memberId, request));
+	}
+
+	ReservationResponse createWithLock(Long roomId, Supplier<ReservationResponse> create) {
 		if (!meters.enabled()) {
-			return creationLock.execute(request.roomId(), () -> reservationCreator.create(memberId, request));
+			return creationLock.execute(roomId, create);
 		}
 		boolean[] knownCommit = {false};
 		try {
-			ReservationResponse result = creationLock.execute(request.roomId(), () -> {
-				ReservationResponse response = reservationCreator.create(memberId, request);
+			ReservationResponse result = creationLock.execute(roomId, () -> {
+				ReservationResponse response = create.get();
 				// The real creator has returned through ReservationService's transaction proxy.
 				if (!TransactionSynchronizationManager.isActualTransactionActive()) {
 					knownCommit[0] = true;
@@ -66,6 +72,7 @@ public class ReservationCreationCoordinator {
 
 	private Creation failureOutcome(RuntimeException failure) {
 		if (failure instanceof ObjectOptimisticLockingFailureException ||
+				failure instanceof ReservationCreationResults.ClaimConflict ||
 				(failure instanceof BusinessException business && business.getErrorCode().getStatus().is4xxClientError())) {
 			return Creation.REJECTED;
 		}
