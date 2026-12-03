@@ -22,7 +22,6 @@ import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.Pageable;
 import org.springframework.kafka.support.SendResult;
 
 import junsik.reservation.config.ReservationOutboxProperties;
@@ -66,10 +65,8 @@ class ReservationOutboxPublisherTest {
 		);
 		event = createdEvent();
 		outboxEvent = ReservationOutboxEvent.create(event, "{\"event\":\"created\"}");
-		given(outboxEventRepository.findBatchByStatusForUpdate(
-				org.mockito.ArgumentMatchers.eq(ReservationOutboxStatus.PENDING),
-				org.mockito.ArgumentMatchers.any(Pageable.class)
-		)).willReturn(List.of(outboxEvent));
+		given(outboxEventRepository.findPendingHeadIds(100)).willReturn(List.of(1L));
+		given(outboxEventRepository.claimPendingHeads(List.of(1L), 50)).willReturn(List.of(outboxEvent));
 		given(serializer.deserialize(outboxEvent.getEventType(), outboxEvent.getPayload()))
 				.willReturn(event);
 	}
@@ -100,7 +97,7 @@ class ReservationOutboxPublisherTest {
 		assertThat(outboxEvent.getStatus()).isEqualTo(ReservationOutboxStatus.PENDING);
 		assertThat(outboxEvent.getPublishedAt()).isNull();
 		assertThat(outboxEvent.getPublishAttempts()).isOne();
-		assertThat(outboxEvent.getLastError()).contains("broker unavailable");
+		assertThat(outboxEvent.getLastError()).isEqualTo("send_error");
 		verify(meters).count("outbox.publication", "error", 1);
 	}
 
@@ -132,6 +129,17 @@ class ReservationOutboxPublisherTest {
 		verify(meters).elapsed(org.mockito.ArgumentMatchers.eq("outbox.send"), org.mockito.ArgumentMatchers.eq("error"),
 				org.mockito.ArgumentMatchers.anyLong());
 		assertThat(outboxEvent.getStatus()).isEqualTo(ReservationOutboxStatus.PENDING);
+		assertThat(outboxEvent.getLastError()).isEqualTo("ack_timeout");
+	}
+
+	@Test
+	void stopsAnInvalidHeadWithoutSendingOrPersistingThePayloadInAnError() {
+		given(serializer.deserialize(outboxEvent.getEventType(), outboxEvent.getPayload()))
+				.willThrow(new IllegalStateException("synthetic data that must not appear in stored errors"));
+		assertThat(publisher.publishPendingBatch()).isZero();
+		assertThat(outboxEvent.getLastError()).isEqualTo("invalid_contract");
+		org.mockito.Mockito.verifyNoInteractions(producer);
+		verify(meters).count("outbox.head.failure", "invalid_contract", 1);
 	}
 
 	@Test
@@ -144,7 +152,7 @@ class ReservationOutboxPublisherTest {
 		assertThat(outboxEvent.getStatus()).isEqualTo(ReservationOutboxStatus.PENDING);
 		assertThat(outboxEvent.getPublishedAt()).isNull();
 		assertThat(outboxEvent.getPublishAttempts()).isOne();
-		assertThat(outboxEvent.getLastError()).contains("metadata unavailable");
+		assertThat(outboxEvent.getLastError()).isEqualTo("send_error");
 	}
 
 	@Test

@@ -104,7 +104,7 @@ class ReservationOutboxKafkaIntegrationTest {
 		assertThat(pending.getStatus()).isEqualTo(ReservationOutboxStatus.PENDING);
 		assertThat(pending.getPublishedAt()).isNull();
 		assertThat(pending.getPublishAttempts()).isOne();
-		assertThat(pending.getLastError()).contains("broker unavailable");
+		assertThat(pending.getLastError()).isEqualTo("send_error");
 
 		assertThat(outboxPublisher.publishPendingBatch()).isOne();
 		ReservationOutboxEvent published = outboxEventRepository.findAll().getFirst();

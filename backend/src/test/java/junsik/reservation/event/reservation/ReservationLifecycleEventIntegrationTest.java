@@ -127,7 +127,7 @@ class ReservationLifecycleEventIntegrationTest {
 		assertThat(cancelledEvent.payload().cancelledAt()).isNotNull();
 
 		assertThat(processedRepository.count()).isZero();
-		assertThat(outboxPublisher.publishPendingBatch()).isEqualTo(3);
+		for (int i = 0; i < 3; i++) assertThat(outboxPublisher.publishPendingBatch()).isOne();
 		assertThat(outboxRepository.findAll()).allSatisfy(event -> {
 			assertThat(event.getStatus()).isEqualTo(ReservationOutboxStatus.PUBLISHED);
 			assertThat(event.getPublishAttempts()).isOne();
