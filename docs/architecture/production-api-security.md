@@ -37,8 +37,8 @@ Backend에서 `OAUTH2_FRONTEND_BASE_URL`과 정확히 일치하는 Origin 하나
 Origin 없는 서버 간 호출은 CORS 제한과 별개로 동일한 인증/인가를 받는다.
 
 - `/api/v1/**`의 실제/사전 요청은 GET, HEAD, POST, PUT, PATCH, DELETE에 한해
-  `Authorization`, `Content-Type`, `If-Match`, `X-Correlation-ID`를 허용한다.
-  `ETag`와 `X-Correlation-ID`는 읽을 수 있으며, 쿠키 등 자격증명 CORS 허용은
+  `Authorization`, `Content-Type`, `If-Match`, `Idempotency-Key`, `X-Correlation-ID`를 허용한다.
+  `ETag`, `Location`, `X-Correlation-ID`는 읽을 수 있으며, 쿠키 등 자격증명 CORS 허용은
   응답에 넣지 않는다. 관리 및 Google 리다이렉트는 CORS 대상이 아니다.
 - 업무 API는 메모리의 Bearer나 명시적인 JSON 자격증명만 사용한다. 브라우저가 자동으로
   보내는 인증 쿠키나 API Basic 인증이 없으므로 업무 API의 CSRF 토큰은 도입하지 않는다.

@@ -56,12 +56,16 @@ export function readReservationResult(value: ReservationResult | undefined): Res
   return value
 }
 
-export async function createReservation(request: BookingRequest): Promise<ReservationResult> {
-  // Never replay a non-idempotent POST, including automatic 401 recovery replay.
+export async function createReservation(
+  request: BookingRequest,
+  creationKey?: string,
+): Promise<ReservationResult> {
+  // Recovery is an explicit GET; never replay the POST, even with a key.
   const result = readReservationResult(
     await apiClient.request<ReservationResult>('/reservations', {
       method: 'POST',
       body: request,
+      ...(creationKey ? { headers: { 'Idempotency-Key': creationKey } } : {}),
       retryOnUnauthorized: false,
     }),
   )
@@ -76,6 +80,17 @@ export async function createReservation(request: BookingRequest): Promise<Reserv
   )
     throw new ApiError('생성 결과를 확인할 수 없습니다.', { kind: 'unexpected_response' })
   return result
+}
+
+export async function getReservationCreationResult(
+  creationKey: string,
+): Promise<ReservationResult> {
+  return readReservationResult(
+    await apiClient.request<ReservationResult>('/reservations/creation-result', {
+      headers: { 'Idempotency-Key': creationKey },
+      retryOnUnauthorized: false,
+    }),
+  )
 }
 
 export async function getReservation(id: number, signal?: AbortSignal): Promise<ReservationResult> {

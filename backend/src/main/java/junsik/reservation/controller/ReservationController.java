@@ -6,6 +6,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,10 +19,13 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -37,7 +43,7 @@ import junsik.reservation.dto.reservation.response.ReservationCancellationRespon
 import junsik.reservation.dto.reservation.response.ReservationResponse;
 import junsik.reservation.global.exception.ErrorResponse;
 import junsik.reservation.security.MemberPrincipal;
-import junsik.reservation.service.reservation.ReservationCreationCoordinator;
+import junsik.reservation.service.reservation.ReservationCreationResults;
 import junsik.reservation.service.reservation.ReservationService;
 
 @Tag(name = "Reservations", description = "예약 API")
@@ -65,19 +71,21 @@ import junsik.reservation.service.reservation.ReservationService;
 public class ReservationController {
 
 	private final ReservationService reservationService;
-	private final ReservationCreationCoordinator reservationCreationCoordinator;
+	private final ReservationCreationResults creationResults;
 
 	public ReservationController(
 			ReservationService reservationService,
-			ReservationCreationCoordinator reservationCreationCoordinator
+			ReservationCreationResults creationResults
 	) {
 		this.reservationService = reservationService;
-		this.reservationCreationCoordinator = reservationCreationCoordinator;
+		this.creationResults = creationResults;
 	}
 
 	@Operation(
 			summary = "예약 생성",
 			description = "동일 객실 예약 생성을 Redis 분산 락으로 직렬화한 뒤 날짜별 재고를 검증·차감합니다. 낙관적 락 충돌은 최대 두 번 재시도합니다.",
+			parameters = @Parameter(name = ReservationCreationResults.KEY_HEADER, in = ParameterIn.HEADER,
+					description = "선택 UUID v4. 같은 회원·키·입력은 24시간 내 현재 생성 결과를 복구합니다."),
 			responses = @ApiResponse(
 					responseCode = "201",
 					description = "예약 생성 성공",
@@ -89,6 +97,7 @@ public class ReservationController {
 	)
 	@PostMapping
 	@ApiResponses({
+			@ApiResponse(responseCode = "200", description = "동일 키와 입력으로 이미 생성됨: 본인 예약의 현재 상태"),
 			@ApiResponse(
 					responseCode = "404",
 					description = "회원, 객실 또는 숙박일 재고를 찾을 수 없음",
@@ -96,7 +105,7 @@ public class ReservationController {
 			),
 			@ApiResponse(
 					responseCode = "409",
-					description = "재고 부족, 비활성 숙소·객실, 분산 락 획득 실패 또는 낙관적 락 재시도 한도 초과",
+					description = "재고 충돌, 분산 락/재시도 한도, 동일 키의 다른 입력 또는 키 경합",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class))
 			),
 			@ApiResponse(
@@ -107,12 +116,27 @@ public class ReservationController {
 		})
 	public ResponseEntity<ReservationResponse> create(
 			@AuthenticationPrincipal MemberPrincipal principal,
+			@Parameter(hidden = true) @RequestHeader HttpHeaders headers,
 			@Valid @RequestBody CreateReservationRequest request
 	) {
-		ReservationResponse response = reservationCreationCoordinator.create(principal.memberId(), request);
+		var outcome = creationResults.submit(principal.memberId(), request, headers.get(ReservationCreationResults.KEY_HEADER));
+		ReservationResponse response = outcome.reservation();
 		return ResponseEntity
-				.created(URI.create("/api/v1/reservations/" + response.reservationId()))
+				.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
+				.location(URI.create("/api/v1/reservations/" + response.reservationId()))
+				.cacheControl(CacheControl.noStore())
 				.body(response);
+	}
+
+	@Operation(summary = "요청 키로 본인 예약 생성 결과 확인",
+			description = "404는 진행 중이거나 결과가 없거나 만료된 경우입니다.",
+			parameters = @Parameter(name = ReservationCreationResults.KEY_HEADER, in = ParameterIn.HEADER,
+					required = true, description = "생성 POST에 사용한 UUID v4"))
+	@GetMapping("/creation-result")
+	public ResponseEntity<ReservationResponse> lookupCreation(
+			@AuthenticationPrincipal MemberPrincipal principal, @Parameter(hidden = true) @RequestHeader HttpHeaders headers) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(creationResults.lookup(principal.memberId(), headers.get(ReservationCreationResults.KEY_HEADER)));
 	}
 
 	@Operation(summary = "본인 예약 단건 조회")

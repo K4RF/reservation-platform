@@ -41,7 +41,7 @@ describe('booking submission', () => {
     const status = 400
     const code = 'COMMON_001'
     const mock = vi
-      .fn()
+      .fn<typeof fetch>()
       .mockResolvedValueOnce(
         Response.json(
           {
@@ -64,6 +64,9 @@ describe('booking submission', () => {
       (await screen.findByRole('link', { name: '저장된 예약 확인' })).getAttribute('href'),
     ).toBe('/reservations/42')
     expect(mock).toHaveBeenCalledTimes(2)
+    const key = new Headers(mock.mock.calls[0][1]?.headers).get('Idempotency-Key')
+    expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(new Headers(mock.mock.calls[1][1]?.headers).get('Idempotency-Key')).toBe(key)
   })
   it('does not resend after network ambiguity', async () => {
     const mock = vi.fn().mockRejectedValue(new TypeError('offline'))
@@ -104,6 +107,36 @@ describe('booking submission', () => {
       resolve(Response.json(reservationResult))
     })
     expect(onComplete).not.toHaveBeenCalled()
+  })
+  it('keeps an unconfirmed result read-only and recovers with the original key without another POST', async () => {
+    const mock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('response lost'))
+      .mockResolvedValueOnce(Response.json({ status: 404 }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ ...reservationResult, status: 'CANCELLED' }))
+    vi.stubGlobal('fetch', mock)
+    const onComplete = vi.fn()
+    render(<BookingSubmit request={bookingRequest} onEdit={vi.fn()} onComplete={onComplete} />)
+    fireEvent.click(screen.getByRole('button', { name: '예약 생성' }))
+    fireEvent.click(await screen.findByRole('button', { name: '요청 키로 예약 결과 확인' }))
+    await screen.findByText(/처리 중이거나 조회 기간이 지났을 수 있습니다/)
+    expect((screen.getByRole('button', { name: '예약 생성' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '요청 키로 예약 결과 확인' }))
+    await screen.findByText('저장된 예약 결과를 확인했습니다.')
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(42)
+    const key = new Headers(mock.mock.calls[0][1]?.headers).get('Idempotency-Key')
+    expect(key).not.toBeNull()
+    expect(mock.mock.calls.map(([url, options]) => [url, options?.method])).toEqual([
+      ['/api/v1/reservations', 'POST'],
+      ['/api/v1/reservations/creation-result', 'GET'],
+      ['/api/v1/reservations/creation-result', 'GET'],
+    ])
+    for (const [, options] of mock.mock.calls.slice(1)) {
+      expect(new Headers(options?.headers).get('Idempotency-Key')).toBe(key)
+      expect(options?.body).toBeUndefined()
+    }
   })
   it.each(['network', 'timeout', 'cancelled', 'unexpected_response'] as const)(
     'never marks ambiguous %s failures retryable',
