@@ -22,7 +22,7 @@ import org.flywaydb.core.api.FlywayException;
 /** Explicit maintenance command. No Spring context, application pool, or implicit baseline. */
 public final class SchemaMigration {
 
-	static final int CURRENT_VERSION = 2;
+	static final int CURRENT_VERSION = 3;
 	static final String HISTORY = "flyway_schema_history";
 	private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z0-9_]{1,64}");
 
@@ -46,8 +46,8 @@ public final class SchemaMigration {
 
 	public static void main(String[] args) {
 		try {
-			if (args.length != 1 || !List.of("inspect", "migrate", "baseline-1", "baseline-2").contains(args[0])) {
-				throw rejected("Use inspect, migrate, baseline-1 or baseline-2");
+			if (args.length != 1 || !List.of("inspect", "migrate", "baseline-1", "baseline-2", "baseline-3").contains(args[0])) {
+				throw rejected("Use inspect, migrate, baseline-1, baseline-2 or baseline-3");
 			}
 			System.out.println(new SchemaMigration(Settings.from(System.getenv())).run(args[0]));
 		} catch (Rejected rejection) {
@@ -78,6 +78,7 @@ public final class SchemaMigration {
 			int requested = switch (action) {
 				case "baseline-1" -> 1;
 				case "baseline-2" -> 2;
+				case "baseline-3" -> 3;
 				default -> throw rejected("Unsupported migration action");
 			};
 			if (state.managed || state.version != requested) throw rejected("Baseline requires the exact unmanaged schema for version " + requested);
@@ -170,7 +171,7 @@ public final class SchemaMigration {
 				String step = rows.getString(1);
 				String type = rows.getString(2);
 				if (!rows.getBoolean(3)) throw rejected("Failed Flyway history row; inspect for partially committed DDL");
-				boolean baseline = version == 0 && step != null && "BASELINE".equals(type) && List.of("1", "2").contains(step);
+				boolean baseline = version == 0 && step != null && "BASELINE".equals(type) && List.of("1", "2", "3").contains(step);
 				boolean next = "SQL".equals(type) && step != null && step.equals(Integer.toString(version + 1));
 				if ((!baseline && !next) || Integer.parseInt(step) > CURRENT_VERSION) throw rejected("Unexpected Flyway history sequence");
 				version = Integer.parseInt(step);
