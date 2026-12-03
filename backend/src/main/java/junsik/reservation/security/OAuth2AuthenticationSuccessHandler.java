@@ -13,6 +13,7 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 
 import junsik.reservation.dto.auth.response.LoginResponse;
+import junsik.reservation.enums.SecurityErrorCode;
 import junsik.reservation.service.auth.OAuth2LoginCodeService;
 import junsik.reservation.service.auth.TokenService;
 import tools.jackson.databind.ObjectMapper;
@@ -24,13 +25,16 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
 	private final ObjectMapper objectMapper;
 	private final OAuth2LoginCodeService loginCodeService;
 	private final OAuth2FrontendFlow frontendFlow;
+	private final SecurityErrorResponseWriter errorWriter;
 
 	public OAuth2AuthenticationSuccessHandler(TokenService tokenService, ObjectMapper objectMapper,
-			OAuth2LoginCodeService loginCodeService, OAuth2FrontendFlow frontendFlow) {
+			OAuth2LoginCodeService loginCodeService, OAuth2FrontendFlow frontendFlow,
+			SecurityErrorResponseWriter errorWriter) {
 		this.tokenService = tokenService;
 		this.objectMapper = objectMapper;
 		this.loginCodeService = loginCodeService;
 		this.frontendFlow = frontendFlow;
+		this.errorWriter = errorWriter;
 	}
 
 	@Override
@@ -41,16 +45,19 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
 	) throws IOException, ServletException {
 		OAuth2MemberPrincipal principal = (OAuth2MemberPrincipal) authentication.getPrincipal();
 		var frontendState = frontendFlow.consumeState(request);
+		response.setHeader("Cache-Control", "no-store");
 		if (frontendState.isPresent()) {
 			String code = loginCodeService.issue(principal.getMemberId(), principal.getRole());
-			response.setHeader("Cache-Control", "no-store");
 			response.sendRedirect(frontendFlow.successUrl(code, frontendState.get()));
+			return;
+		}
+		if (frontendFlow.requiresFrontendState()) {
+			errorWriter.write(request, response, SecurityErrorCode.OAUTH2_AUTHENTICATION_FAILED);
 			return;
 		}
 		LoginResponse tokens = tokenService.issueTokens(principal.getMemberId(), principal.getRole());
 
 		response.setStatus(HttpServletResponse.SC_OK);
-		response.setHeader("Cache-Control", "no-store");
 		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		objectMapper.writeValue(response.getOutputStream(), tokens);

@@ -26,6 +26,7 @@ spring:
           google:
             client-id: ${GOOGLE_CLIENT_ID:}
             client-secret: ${GOOGLE_CLIENT_SECRET:}
+            redirect-uri: ${reservation.oauth2.api-origin}/login/oauth2/code/google
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:}
     security:
@@ -45,10 +46,32 @@ spring:
 jwt:
   secret: ${JWT_SECRET:}
 
+server:
+  forward-headers-strategy: none
+  servlet:
+    session:
+      timeout: 5m
+      tracking-modes: cookie
+      cookie:
+        name: __Host-reservation-oauth
+        path: /
+        secure: true
+        http-only: true
+        same-site: lax
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 reservation:
+  security:
+    production-boundary: true
   media:
     root: ${MEDIA_STORAGE_ROOT:}
   oauth2:
     frontend-base-url: ${OAUTH2_FRONTEND_BASE_URL:}
+    api-origin: ${OAUTH2_API_ORIGIN:}
   kafka:
     enabled: ${RESERVATION_KAFKA_ENABLED:true}

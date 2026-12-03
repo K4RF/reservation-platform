@@ -1,5 +1,8 @@
 package junsik.reservation.config;
 
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -11,14 +14,19 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import junsik.reservation.security.JwtAccessDeniedHandler;
 import junsik.reservation.security.JwtAuthenticationEntryPoint;
 import junsik.reservation.security.JwtAuthenticationFilter;
 import junsik.reservation.security.OAuth2AuthenticationFailureHandler;
 import junsik.reservation.security.OAuth2AuthenticationSuccessHandler;
+import junsik.reservation.security.OAuth2FrontendFlow;
 import junsik.reservation.service.auth.OAuth2MemberService;
 
 @Configuration
@@ -42,22 +50,41 @@ public class SecurityConfig {
 			JwtAccessDeniedHandler accessDeniedHandler,
 			OAuth2MemberService oauth2MemberService,
 			OAuth2AuthenticationSuccessHandler oauth2SuccessHandler,
-			OAuth2AuthenticationFailureHandler oauth2FailureHandler
+			OAuth2AuthenticationFailureHandler oauth2FailureHandler,
+			OAuth2FrontendFlow frontendFlow,
+			ClientRegistrationRepository clients,
+			@Value("${reservation.security.production-boundary:false}") boolean production
 	) throws Exception {
+		if (production) {
+			http.cors(cors -> cors.configurationSource(productionCors(frontendFlow.origin())));
+		}
+		// Business API authorization uses explicit Bearer headers/JSON credentials, never the OAuth session.
 		http
 				.csrf(AbstractHttpConfigurer::disable)
 				.formLogin(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)
+				.logout(AbstractHttpConfigurer::disable)
+				.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(authenticationEntryPoint)
 						.accessDeniedHandler(accessDeniedHandler))
-				.oauth2Login(oauth2 -> oauth2
+				.oauth2Login(oauth2 -> {
+					if (production) oauth2.loginPage("/api/v1/auth/oauth2/google/start");
+					oauth2.authorizationEndpoint(authorization -> authorization
+								.authorizationRequestResolver(frontendFlow.authorizationResolver(clients)))
 						.userInfoEndpoint(userInfo -> userInfo.userService(oauth2MemberService))
 						.successHandler(oauth2SuccessHandler)
-						.failureHandler(oauth2FailureHandler))
-				.authorizeHttpRequests(authorize -> authorize
-						.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+						.failureHandler(oauth2FailureHandler);
+				})
+				.authorizeHttpRequests(authorize -> {
+					var apiDocs = authorize.requestMatchers("/v3/api-docs", "/v3/api-docs/**",
+							"/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html");
+					if (production) apiDocs.denyAll(); else apiDocs.permitAll();
+					// The OAuth filter has already redirected valid, session-bound initiation.
+					var providerStart = authorize.requestMatchers(HttpMethod.GET, "/oauth2/authorization/google");
+					if (production) providerStart.denyAll(); else providerStart.permitAll();
+					authorize
 						.requestMatchers(HttpMethod.POST, "/api/v1/members").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/auth/reissue").permitAll()
@@ -94,12 +121,26 @@ public class SecurityConfig {
 								"/api/v1/accommodations/*/status",
 								"/api/v1/rooms/*/status"
 						).hasRole("ADMIN")
-						.requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
+						.requestMatchers(HttpMethod.GET, "/login/oauth2/code/google").permitAll()
 						.requestMatchers("/error").permitAll()
 						.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-						.anyRequest().authenticated())
+						.anyRequest().authenticated();
+				})
 				.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
 		return http.build();
+	}
+
+	private static UrlBasedCorsConfigurationSource productionCors(String origin) {
+		var config = new CorsConfiguration();
+		config.setAllowedOrigins(List.of(origin));
+		config.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"));
+		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match", "X-Correlation-ID"));
+		config.setExposedHeaders(List.of("ETag", "X-Correlation-ID"));
+		config.setAllowCredentials(false);
+		config.setMaxAge(300L);
+		var source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/api/v1/**", config);
+		return source;
 	}
 }
