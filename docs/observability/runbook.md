@@ -43,7 +43,8 @@ GET fallback 성공은 예약 Lock/Refresh 성공을 뜻하지 않는다. Refres
 ### Kafka
 
 Oldest/pending, committed lag, send ACK, Outbox/Consumer 원장 및 DLT를 분리해서 본다.
-No Data는 lag=0이 아니고 lag=0도 순서 보장이 아니다. [Kafka 증거 경계](kafka-outbox.md)를
+No Data는 lag=0이 아니고 lag=0도 순서 보장이 아니다. 같은 예약 후속의 적체는
+pending/blocked와 선두 실패 분류를 대조한다. [Kafka 증거 경계](kafka-outbox.md)를
 참고한다. DLT와 결과가 불명확한 요청은 자동 재전송하지 않는다.
 
 DLT가 늘면 retry, DLT recovered/failure, source committed offset 및 저장 eventId/원장을
