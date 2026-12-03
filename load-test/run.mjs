@@ -175,7 +175,7 @@ function openRun(runtime, m) {
     sql("CREATE USER 'reservation-observer'@'%' IDENTIFIED BY '" + password + "' REQUIRE SSL WITH MAX_USER_CONNECTIONS 1;\n" +
       "GRANT SELECT ON performance_schema.global_status TO 'reservation-observer'@'%';\n" +
       "GRANT SELECT ON performance_schema.events_statements_summary_global_by_event_name TO 'reservation-observer'@'%';\n" +
-      "GRANT SELECT (status, created_at) ON reservation_load.reservation_outbox_events TO 'reservation-observer'@'%';");
+      "GRANT SELECT (status, created_at, aggregate_type, aggregate_id) ON reservation_load.reservation_outbox_events TO 'reservation-observer'@'%';");
   }
   async function monitor() {
     if (!m.monitoring) throw new Error("This run has no monitoring services");
