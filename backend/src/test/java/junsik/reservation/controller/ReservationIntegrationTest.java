@@ -1121,6 +1121,22 @@ class ReservationIntegrationTest {
 	}
 
 	@Test
+	void administratorStillCannotReadOrCancelAnotherMembersReservation() throws Exception {
+		Member owner = saveMember("owner@example.com");
+		Member other = saveMember("admin-owner-check@example.com");
+		Reservation reservation = saveReservation(owner, saveRoom(), CHECK_IN, CHECK_OUT);
+		String adminBearer = "Bearer " + jwtTokenProvider.createAccessToken(other.getId(), MemberRole.ADMIN);
+		mockMvc.perform(get(RESERVATIONS_URL + "/{reservationId}", reservation.getId())
+					.header("Authorization", adminBearer))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("RESERVATION_004"));
+		mockMvc.perform(patch(RESERVATIONS_URL + "/{reservationId}/cancel", reservation.getId())
+					.header("Authorization", adminBearer))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("RESERVATION_004"));
+	}
+
+	@Test
 	void rejectsUnknownReservationQueryAndCancellation() throws Exception {
 		Member member = saveMember("member@example.com");
 

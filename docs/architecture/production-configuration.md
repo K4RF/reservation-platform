@@ -29,7 +29,7 @@ Spring/드라이버 저수준 속성 재정의는 배포 계약으로 사용하�
 | MySQL | `DB_URL`, `MYSQL_USER`, `MYSQL_PASSWORD` | `jdbc:mysql://<DB DNS>:<포트>/<스키마>?sslMode=VERIFY_IDENTITY`. URL에 자격증명이나 다른 파라미터를 붙이지 않는다. 애플리케이션 계정은 업무 테이블 DML만 허용한다. |
 | Redis | `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` | DNS·명시적 TLS 포트와 전용 ACL 사용자를 지정한다. Lettuce와 Redisson 모두 같은 TLS 주소와 자격증명을 사용한다. Refresh·OAuth 교환 및 Cache/Lock에 필요한 키·채널과 명령만 승인하고 기본 사용자·관리자 ACL을 공유하지 않는다. 현재 계약은 단일 서버 주소이며 Cluster/Sentinel 설정은 별도 검증이 필요하다. |
 | Kafka (기본 켜짐) | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_KEYSTORE_LOCATION`, `KAFKA_KEYSTORE_PASSWORD` | DNS와 포트를 쉼표로 구분한다. SSL/mTLS와 호스트명 검증을 사용한다. 클라이언트 키·체인 PKCS12를 읽기 전용 경로에 마운트하고 `file:/run/tls/reservation-kafka.p12`처럼 지정한다. PKCS12 저장소와 키는 같은 비밀번호를 사용한다. |
-| OAuth2 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH2_FRONTEND_BASE_URL` | 현재 로그인 구성은 Google 웹 클라이언트를 필요로 한다. 프런트엔드는 HTTPS origin만 지정한다. 실제 API origin/callback과 Google 등록 일치는 #378·배포 검증에서 확인한다. |
+| OAuth2 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH2_FRONTEND_BASE_URL`, `OAUTH2_API_ORIGIN` | 프런트엔드와 API 공개 HTTPS origin을 지정한다. API origin은 끝 슬래시 없이 입력한다. Google에 등록할 callback과 세션·CORS 정책은 [운영 API 보안](production-api-security.md)을 따른다. |
 | JWT | `JWT_SECRET`, 선택 `JWT_ISSUER`, `JWT_ACCESS_TOKEN_EXPIRATION`, `JWT_REFRESH_TOKEN_EXPIRATION` | HS256, 최소 **32 랜덤 바이트를 표준 Base64**로 인코딩한다(Base64URL 아님). 공통 기본값은 Access 30분, Refresh 14일이다. Refresh는 Access보다 길어야 한다. |
 | Media | `MEDIA_STORAGE_ROOT` | 기존 쓰기 가능한 절대경로의 영속 볼륨. `.local/media`는 사용하지 않는다. DB와 같은 시점으로 백업하고, 다중 인스턴스 공유와 복구는 별도 이슈에서 검증한다. |
 
@@ -63,7 +63,7 @@ trust store에 제공). 런타임에서 인증서 검증을 완화해 연결을 
   `RESERVATION_SCRAPE_PASSWORD_FILE`에 읽기 전용 절대경로 파일을 주입한다.
   운영에서는 인라인 scrape 비밀번호가 거절되고 `127.0.0.1`에서만 듣는다.
   scraper는 같은 네트워크 네임스페이스에서만 접속하며 포트를 publish/공개 프록시하지
-  않는다. 별도 컨테이너/호스트 수집용 네트워크·TLS·관리 접근 정책은 #378 및 v1.0.0 인계 범위다.
+  않는다. 접근 경계는 [운영 API 보안](production-api-security.md), 실제 배포 네트워크와 TLS는 v1.0.0 인계 범위다.
 - 기존 격리용 MySQL 상태 수집기는 runner의 MySQL 주소와 전용 계정을 쓰므로 운영에서
   활성화할 수 없다. 격리 Grafana는 기존 `GF_SECURITY_ADMIN_PASSWORD__FILE`을 사용한다.
   운영 Grafana를 별도로 배포할 때도 전용 관리 secret-file을 마운트하고 scrape/DB

@@ -1,0 +1,5 @@
+# Transitive build/test/lint tools; keep within the affected major lines.
+overrides:
+  cross-spawn@7: 7.1.0
+  ws@8: 8.23.0
+  zod@4: 4.6.6

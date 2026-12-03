@@ -230,13 +230,31 @@ public final class ProductionConfigurationCheck implements EnvironmentPostProces
 				GOOGLE + "client-id", "set a Google OAuth web client ID");
 		require(required(GOOGLE + "client-secret").matches("[A-Za-z0-9_-]{16,128}"),
 				GOOGLE + "client-secret", "set a Google OAuth client secret");
-		String key = "reservation.oauth2.frontend-base-url";
+		httpsOrigin("reservation.oauth2.frontend-base-url", true);
+		String apiOrigin = httpsOrigin("reservation.oauth2.api-origin", false);
+		expect(GOOGLE + "redirect-uri", apiOrigin + "/login/oauth2/code/google",
+				"use the configured public API origin for the Google callback");
+		expect("reservation.security.production-boundary", "true");
+		expect("server.forward-headers-strategy", "none");
+		expect("server.servlet.session.tracking-modes", "cookie");
+		expect("server.servlet.session.cookie.name", "__Host-reservation-oauth");
+		expect("server.servlet.session.cookie.path", "/");
+		expect("server.servlet.session.cookie.secure", "true");
+		expect("server.servlet.session.cookie.http-only", "true");
+		expect("server.servlet.session.cookie.same-site", "lax");
+		absent("server.servlet.session.cookie.domain");
+		expect("springdoc.api-docs.enabled", "false");
+		expect("springdoc.swagger-ui.enabled", "false");
+	}
+
+	private String httpsOrigin(String key, boolean allowTrailingSlash) {
 		URI origin = uri(key, value(key));
 		require("https".equals(origin.getScheme()) && dns(origin.getHost()) && origin.getUserInfo() == null
 						&& (origin.getPort() == -1 || validPort(origin.getPort()))
-						&& Set.of("", "/").contains(origin.getRawPath())
+						&& (origin.getRawPath().isEmpty() || (allowTrailingSlash && "/".equals(origin.getRawPath())))
 						&& origin.getRawQuery() == null && origin.getRawFragment() == null,
-				key, "use a non-development HTTPS origin without credentials, path or query");
+				key, "use a non-development HTTPS origin (no credentials, path, query or fragment)");
+		return origin.toString();
 	}
 
 	private void media() {
@@ -303,7 +321,11 @@ public final class ProductionConfigurationCheck implements EnvironmentPostProces
 	}
 
 	private void expect(String key, String expected) {
-		require(value(key).equals(expected), key, "set the required production value: " + expected);
+		expect(key, expected, "set the required production value: " + expected);
+	}
+
+	private void expect(String key, String expected, String action) {
+		require(value(key).equals(expected), key, action);
 	}
 
 	private void absent(String... keys) {
