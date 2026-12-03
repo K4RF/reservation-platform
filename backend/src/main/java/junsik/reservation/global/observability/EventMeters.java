@@ -21,6 +21,9 @@ public class EventMeters {
 		// Keep idle retries/recoveries distinguishable from a missing export.
 		for (String outcome : new String[]{"attempt", "recovered", "failure"}) count("consumer.dlt", outcome, 0);
 		count("consumer.retry", "scheduled", 0);
+		for (String reason : new String[]{"invalid_contract", "ack_timeout", "interrupted", "send_error"}) {
+			count("outbox.head.failure", reason, 0);
+		}
 	}
 
 	private void record(Consumer<MeterRegistry> operation) {
