@@ -111,14 +111,14 @@ Kafka 이벤트 처리를 단계적으로 적용했습니다. 프론트엔드에
 
 | 영역      | 주요 기술                                                                      |
 | --------- | ------------------------------------------------------------------------------ |
-| Backend   | Java 21, Spring Boot 4.0.7, Gradle Wrapper 9.5.1                               |
+| Backend   | Java 21, Spring Boot 4.0.10, Gradle Wrapper 9.5.1                              |
 | Web·인증  | Spring MVC, Validation, Spring Security, OAuth2 Client/JOSE, JWT               |
 | DB        | Spring Data JPA, MySQL 8.4, MySQL Connector/J                                  |
 | Redis     | Redis 7.4, Spring Data Redis/Cache, Redisson 4.7.0                             |
 | 이벤트    | Spring Kafka, Apache Kafka 4.3.1, Transactional Outbox                         |
 | API 문서  | Springdoc OpenAPI 3.0.3, Swagger UI                                            |
-| 격리 관측 | Spring Boot Actuator, Micrometer Prometheus 1.16.6, Prometheus 3.13.5, Grafana 13.3.2 (opt-in) |
-| Frontend  | React 19.3, TypeScript 6.0, React Router 7.18.4, Vite 8.3, pnpm 11.19.0        |
+| 격리 관측 | Spring Boot Actuator, Micrometer Prometheus 1.16.9, Prometheus 3.13.5, Grafana 13.3.2 (opt-in) |
+| Frontend  | React 19.3, TypeScript 6.0, React Router 7.18.5, Vite 8.3, pnpm 11.19.0        |
 | 테스트·CI | JUnit, H2, Testcontainers 2.0.5, Vitest, React Testing Library, GitHub Actions |
 
 전체 의존성은 [backend/build.gradle](backend/build.gradle)과
@@ -239,6 +239,7 @@ Backend는 기본적으로 `localhost:3307`의 Compose MySQL에 연결합니다.
 배포 환경은 [운영 프로필 및 비밀 관리 가이드](docs/architecture/production-configuration.md)를
 따릅니다. `production`은 개발 `.env`를 로드하지 않으며, `--check-production-config`로
 서비스 연결 없이 배포 구성을 먼저 확인할 수 있습니다.
+Google 공개 callback, CORS와 관리 접근은 [운영 API 보안 가이드](docs/architecture/production-api-security.md)를 참고하세요.
 
 ### 4. Backend 실행
 
@@ -262,7 +263,7 @@ cd backend
 - [Swagger UI](http://localhost:8080/swagger-ui.html)
 - [OpenAPI JSON](http://localhost:8080/v3/api-docs)
 
-Swagger/OpenAPI는 현재 개발 확인용으로 공개됩니다. 보호 API를 테스트할 때는
+Swagger/OpenAPI는 개발에서 공개되지만 `production`에서는 비활성화됩니다. 보호 API를 테스트할 때는
 로그인 응답의 Access Token을 Swagger `Authorize`에 입력합니다. `Bearer ` 접두사는 자동으로 붙습니다.
 
 ### 5. Frontend 실행
