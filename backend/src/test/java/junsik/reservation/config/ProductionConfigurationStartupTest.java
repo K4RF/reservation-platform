@@ -151,6 +151,11 @@ class ProductionConfigurationStartupTest {
 				Arguments.of("JWT_REFRESH_TOKEN_EXPIRATION", "2m", "jwt.refresh-token-expiration"),
 				Arguments.of("GOOGLE_CLIENT_SECRET", "your_google_client_secret", "spring.security.oauth2.client.registration.google.client-secret"),
 				Arguments.of("OAUTH2_FRONTEND_BASE_URL", "http://localhost:5173", "reservation.oauth2.frontend-base-url"),
+				Arguments.of("OAUTH2_API_ORIGIN", "https://api.prod.internal/path", "reservation.oauth2.api-origin"),
+				Arguments.of("SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_REDIRECT_URI",
+						"https://unexpected.prod.internal/login/oauth2/code/google",
+						"spring.security.oauth2.client.registration.google.redirect-uri"),
+				Arguments.of("SPRINGDOC_API_DOCS_ENABLED", "true", "springdoc.api-docs.enabled"),
 				Arguments.of("MEDIA_STORAGE_ROOT", ".local/media", "reservation.media.root"),
 				Arguments.of("RESERVATION_OBSERVABILITY_PORT", "9091", "management.server.port"),
 				Arguments.of("SPRING_CONFIG_IMPORT", "optional:file:unsafe-path-probe.env[.properties]", "spring.config.import"),
@@ -180,6 +185,7 @@ class ProductionConfigurationStartupTest {
 				Map.entry("JWT_SECRET", generated(32, false)), Map.entry("GOOGLE_CLIENT_ID", "120-abcf7.apps.googleusercontent.com"),
 				Map.entry("GOOGLE_CLIENT_SECRET", generated(24, true)),
 				Map.entry("OAUTH2_FRONTEND_BASE_URL", "https://booking.prod.internal"),
+				Map.entry("OAUTH2_API_ORIGIN", "https://api.prod.internal"),
 				Map.entry("MEDIA_STORAGE_ROOT", directory.toString())));
 		environment.putAll(changes);
 		var env = new StandardEnvironment();
