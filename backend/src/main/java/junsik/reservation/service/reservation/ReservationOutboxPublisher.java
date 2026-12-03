@@ -3,21 +3,21 @@ package junsik.reservation.service.reservation;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import junsik.reservation.config.ReservationOutboxProperties;
 import junsik.reservation.entity.reservation.ReservationOutboxEvent;
-import junsik.reservation.enums.ReservationOutboxStatus;
 import junsik.reservation.event.reservation.KafkaReservationEventProducer;
 import junsik.reservation.event.reservation.ReservationEvent;
 import junsik.reservation.event.reservation.ReservationOutboxEventSerializer;
@@ -60,7 +60,7 @@ public class ReservationOutboxPublisher {
 		this.meters = meters;
 	}
 
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public int publishPendingBatch() {
 		boolean observe = measurement.isTraceEnabled();
 		long begin = System.nanoTime();
@@ -75,12 +75,14 @@ public class ReservationOutboxPublisher {
 				}
 			});
 		}
-		List<ReservationOutboxEvent> pendingEvents = outboxEventRepository.findBatchByStatusForUpdate(
-				ReservationOutboxStatus.PENDING,
-				PageRequest.of(0, properties.batchSize())
-		);
+		int limit = properties.batchSize();
+		// Look ahead one batch so a competing publisher can skip locked heads, not their successors.
+		var headIds = outboxEventRepository.findPendingHeadIds((int) Math.min(2L * limit, Integer.MAX_VALUE));
+		List<ReservationOutboxEvent> pendingEvents = headIds.isEmpty() ? List.of()
+				: outboxEventRepository.claimPendingHeads(headIds, limit);
 		meters.batchSize(pendingEvents.size());
 		for (ReservationOutboxEvent outboxEvent : pendingEvents) {
+			if (Thread.currentThread().isInterrupted()) break;
 			if (publish(outboxEvent, observe)) {
 				published.incrementAndGet();
 			}
@@ -101,11 +103,25 @@ public class ReservationOutboxPublisher {
 	private boolean publish(ReservationOutboxEvent outboxEvent, boolean observe) {
 		outboxEvent.recordAttempt(Instant.now(clock));
 		meters.count("outbox.publication", "attempt", 1);
+		ReservationEvent event;
 		try {
-			ReservationEvent event = serializer.deserialize(
+			event = serializer.deserialize(
 					outboxEvent.getEventType(),
 					outboxEvent.getPayload()
 			);
+			var metadata = event.metadata();
+			if (!outboxEvent.getEventId().equals(metadata.eventId())
+					|| !outboxEvent.getAggregateType().equals(metadata.aggregateType())
+					|| !outboxEvent.getAggregateId().equals(metadata.aggregateId())
+					|| outboxEvent.getEventType() != metadata.eventType()
+					|| outboxEvent.getEventVersion() != metadata.schemaVersion()) {
+				throw new IllegalArgumentException("Outbox record and event contract disagree");
+			}
+		} catch (RuntimeException invalid) {
+			recordFailure(outboxEvent, Failure.INVALID_CONTRACT);
+			return false;
+		}
+		try {
 			long start = System.nanoTime();
 			boolean acknowledged = false;
 			try {
@@ -123,20 +139,29 @@ public class ReservationOutboxPublisher {
 			return true;
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
-			recordFailure(outboxEvent, exception);
+			recordFailure(outboxEvent, Failure.INTERRUPTED);
+			return false;
+		} catch (TimeoutException exception) {
+			// An eventual ACK from this future does not publish the DB row or release its successors.
+			recordFailure(outboxEvent, Failure.ACK_TIMEOUT);
 			return false;
 		} catch (Exception exception) {
-			recordFailure(outboxEvent, exception);
+			recordFailure(outboxEvent, Failure.SEND_ERROR);
 			return false;
 		}
 	}
 
-	private void recordFailure(ReservationOutboxEvent outboxEvent, Exception exception) {
+	private void recordFailure(ReservationOutboxEvent outboxEvent, Failure failure) {
 		meters.count("outbox.publication", "error", 1);
-		String message = exception.getMessage() == null
-				? exception.getClass().getSimpleName()
-				: exception.getClass().getSimpleName() + ": " + exception.getMessage();
-		outboxEvent.recordFailure(message);
-		RequestLogs.event(Level.WARN, "outbox.send", "failed", outboxEvent.getEventId(), outboxEvent.getEventType().name());
+		String reason = failure.name().toLowerCase(java.util.Locale.ROOT);
+		meters.count("outbox.head.failure", reason, 1);
+		outboxEvent.recordFailure(reason);
+		RequestLogs.write(Level.WARN, "outbox.send", "failed", fields -> {
+			fields.addKeyValue("causeType", reason).addKeyValue("eventType", outboxEvent.getEventType().name());
+			try { fields.addKeyValue("eventId", outboxEvent.getEventId()); }
+			catch (IllegalArgumentException invalidId) { /* Never log the malformed value. */ }
+		});
 	}
+
+	private enum Failure { INVALID_CONTRACT, ACK_TIMEOUT, INTERRUPTED, SEND_ERROR }
 }

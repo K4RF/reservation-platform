@@ -231,8 +231,7 @@ public class ReservationService {
 
 	@Transactional
 	public ReservationCancellationResponse cancel(Long memberId, Long reservationId) {
-		Reservation reservation = getReservation(reservationId);
-		validateOwner(reservation, memberId);
+		Reservation reservation = lockOwnedMutation(memberId, reservationId);
 		reservation.verifyCancellationAllowed();
 		ReservationCancellationQuote cancellationQuote = cancellationPolicy.evaluate(reservation);
 		Map<LocalDate, RoomInventory> inventories = getInventories(
@@ -252,8 +251,7 @@ public class ReservationService {
 			Long reservationId,
 			UpdateReservationScheduleRequest request
 	) {
-		Reservation reservation = getReservation(reservationId);
-		validateOwner(reservation, memberId);
+		Reservation reservation = lockOwnedMutation(memberId, reservationId);
 		reservation.verifyScheduleChangeAllowed();
 		validatePeriod(request.checkInDate(), request.checkOutDate());
 		Room room = reservation.getRoom();
@@ -312,6 +310,16 @@ public class ReservationService {
 	private Reservation getReservation(Long reservationId) {
 		return reservationRepository.findById(reservationId)
 				.orElseThrow(() -> new BusinessException(ReservationErrorCode.NOT_FOUND));
+	}
+
+	private Reservation lockOwnedMutation(Long memberId, Long reservationId) {
+		// Serialize writes to this aggregate until commit, before reads that affect the next event.
+		// The Outbox identity is allocated under this lock and cannot be overtaken by the next mutation.
+		return reservationRepository.lockOwnedForMutation(reservationId, memberId).orElseThrow(() -> {
+			Reservation existing = getReservation(reservationId); // Retain the existing 404/403 contract.
+			validateOwner(existing, memberId);
+			return new BusinessException(ReservationErrorCode.NOT_FOUND);
+		});
 	}
 
 	private void validateOwner(Reservation reservation, Long memberId) {

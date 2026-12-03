@@ -93,7 +93,7 @@ export async function verifyBroker(run, { m, before, events, drain, canary, repo
   const locations = messages.map(({ headers: _headers, payload: _payload, ...location }) => location);
   const dltRecords = after.dlt.reduce((sum, offset, part) => sum + offset - before.dlt[part], 0);
   const result = { before, after, locations, dltRecords,
-    expected: events.map(({ aggregateId, eventId, eventType }) => ({ key: String(aggregateId), eventId, eventType })) };
+    expected: events.map(({ id, aggregateId, eventId, eventType }) => ({ outboxId: id, key: String(aggregateId), eventId, eventType })) };
   try {
     if (!same(before.dlt, after.dlt)) throw new Error("Unexpected Dead Letter Topic entries");
     result.duplicates = matchEventOrder(events, messages, m.workload.lifecycle === "broker-down");
@@ -150,9 +150,11 @@ export async function kafkaOutage(run, m, measure, report) {
           const deadline = Date.now() + 22_000;
           do {
             evidence.telemetry = run.faultSignals("kafka");
-            if (evidence.telemetry.metrics.pending === 3) break;
+            if (evidence.telemetry.metrics.pending === 3 && evidence.telemetry.metrics.blocked === 2) break;
             await delay(1500);
           } while (Date.now() < deadline);
+          if (evidence.telemetry.metrics.pending !== 3 || evidence.telemetry.metrics.blocked !== 2)
+            throw new Error("No bounded observation of three pending rows and two blocked successors");
         }
         return code;
       }

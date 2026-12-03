@@ -29,10 +29,14 @@ import junsik.reservation.event.reservation.ReservationEventType;
 				name = "uk_reservation_outbox_events_event_id",
 				columnNames = "event_id"
 		),
-		indexes = @Index(
+		indexes = {
+			@Index(
 				name = "idx_reservation_outbox_status_created",
 				columnList = "status, created_at, id"
-		),
+			),
+			@Index(name = "idx_outbox_pending_aggregate", columnList = "aggregate_type, aggregate_id, status, id"),
+			@Index(name = "idx_outbox_pending_poll", columnList = "status, poll_order_at, id")
+		},
 		check = @CheckConstraint(
 				name = "chk_reservation_outbox_event_values",
 				constraint = "event_version > 0 AND publish_attempts >= 0"
@@ -81,6 +85,11 @@ public class ReservationOutboxEvent {
 
 	@Column(name = "last_attempt_at")
 	private Instant lastAttemptAt;
+
+	// Virtual in MySQL; the app does not write or refresh this value on insert.
+	@Column(name = "poll_order_at", insertable = false, updatable = false,
+			columnDefinition = "datetime(6) generated always as (coalesce(last_attempt_at, created_at))")
+	private Instant pollOrderAt;
 
 	@Column(name = "last_error", length = MAX_ERROR_LENGTH)
 	private String lastError;

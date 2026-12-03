@@ -35,8 +35,8 @@ public final class MysqlStatusCollector implements AutoCloseable {
 	private final ConnectionSource source;
 	private final Clock clock;
 	private final boolean collectPending;
-	private volatile Pending pending = new Pending(Double.NaN, Double.NaN, Double.NaN);
-	private record Pending(double count, double oldest, double lastSuccess) {}
+	private volatile Pending pending = new Pending(Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+	private record Pending(double count, double blocked, double oldest, double lastSuccess) {}
 	private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
 		Thread thread = new Thread(task, "mysql-status-collector");
 		thread.setDaemon(true);
@@ -53,8 +53,10 @@ public final class MysqlStatusCollector implements AutoCloseable {
 		this.clock = clock;
 		this.collectPending = collectPending;
 		if (collectPending) {
-			Gauge.builder("reservation.outbox.pending", this, c -> c.pendingValue(false)).register(registry);
-			Gauge.builder("reservation.outbox.oldest.age.seconds", this, c -> c.pendingValue(true)).register(registry);
+			Gauge.builder("reservation.outbox.pending", this, c -> c.pendingValue(Pending::count)).register(registry);
+			Gauge.builder("reservation.outbox.blocked", this, c -> c.pendingValue(Pending::blocked)).register(registry);
+			Gauge.builder("reservation.outbox.oldest.age.seconds", this, c -> c.pendingValue(sample ->
+					sample.count == 0 ? 0 : Math.max(0, c.now() - sample.oldest))).register(registry);
 			Gauge.builder("reservation.outbox.last.success.timestamp.seconds", this, c -> c.pending.lastSuccess).register(registry);
 		}
 		for (var metric : Status.values()) {
@@ -87,29 +89,31 @@ public final class MysqlStatusCollector implements AutoCloseable {
 	}
 
 	private void refreshPending() {
-		// Covering index and LIMIT bound work independent of published history. Never take row locks.
+		// Indexed PENDING range and LIMIT bound work independent of published history. Never take row locks.
 		try (var connection = source.open(); var statement = connection.createStatement();
 				var row = statement.executeQuery("""
-					SELECT /*+ MAX_EXECUTION_TIME(900) */ COUNT(*), UNIX_TIMESTAMP(MIN(created_at))
-					FROM (SELECT created_at FROM reservation_load.reservation_outbox_events
+					SELECT /*+ MAX_EXECUTION_TIME(900) */ COUNT(*),
+					       COUNT(*) - COUNT(DISTINCT aggregate_type, aggregate_id), UNIX_TIMESTAMP(MIN(created_at))
+					FROM (SELECT created_at, aggregate_type, aggregate_id FROM reservation_load.reservation_outbox_events
 					      FORCE INDEX (idx_reservation_outbox_status_created)
 					      WHERE status='PENDING' ORDER BY created_at LIMIT 10001) bounded
 					""")) {
 			if (!row.next()) throw new SQLException("Missing pending snapshot");
 			int count = row.getInt(1);
-			pending = new Pending(count > 10000 ? Double.NaN : count, row.getDouble(2), now());
+			pending = new Pending(count > 10000 ? Double.NaN : count,
+					count > 10000 ? Double.NaN : row.getInt(2), row.getDouble(3), now());
 		} catch (SQLException | RuntimeException failure) {
-			pending = new Pending(Double.NaN, Double.NaN, pending.lastSuccess);
+			pending = new Pending(Double.NaN, Double.NaN, Double.NaN, pending.lastSuccess);
 		}
 	}
 
 	private double now() { return clock.instant().toEpochMilli() / 1000d; }
 
-	private double pendingValue(boolean age) {
+	private double pendingValue(java.util.function.ToDoubleFunction<Pending> read) {
 		Pending sample = pending;
 		double now = now();
 		if (now < sample.lastSuccess || now - sample.lastSuccess > MAX_AGE_SECONDS) return Double.NaN;
-		return age ? (sample.count == 0 ? 0 : Math.max(0, now - sample.oldest)) : sample.count;
+		return read.applyAsDouble(sample);
 	}
 
 	private Map<Status, Double> read() throws SQLException {
