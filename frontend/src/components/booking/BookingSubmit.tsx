@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BookingRequest } from '../../api/booking'
-import { createReservation } from '../../api/reservation'
+import { createReservation, getReservationCreationResult } from '../../api/reservation'
+import { ApiError } from '../../api/errors'
 import { bookingFailure } from './bookingFailure'
 import { LoadingState } from '../ui/LoadingState'
 import { getSessionVersion } from '../../state/accessToken'
@@ -22,9 +23,14 @@ export function BookingSubmit({
 }) {
   const locked = useRef(false)
   const mounted = useRef(true)
+  const creationKey = useRef<string | undefined>(undefined)
+  const checking = useRef(false)
   const [state, setState] = useState<'ready' | 'pending' | 'success' | 'error'>('ready')
   const [failure, setFailure] = useState<ReturnType<typeof bookingFailure>>()
   const [completedId, setCompletedId] = useState<number>()
+  const [canLookUp, setCanLookUp] = useState(false)
+  const [recovered, setRecovered] = useState(false)
+  const [isChecking, setIsChecking] = useState(false)
   const failureFocus = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (failure) {
@@ -46,7 +52,9 @@ export function BookingSubmit({
     setFailure(undefined)
     const session = getSessionVersion()
     try {
-      const result = await createReservation(request)
+      creationKey.current ??= crypto.randomUUID()
+      setCanLookUp(true)
+      const result = await createReservation(request, creationKey.current)
       if (!mounted.current || session !== getSessionVersion()) return
       setCompletedId(result.reservationId)
       setState('success')
@@ -60,6 +68,34 @@ export function BookingSubmit({
       setState('error')
     }
   }
+
+  async function checkResult() {
+    if (checking.current || !creationKey.current) return
+    checking.current = true
+    setIsChecking(true)
+    const session = getSessionVersion()
+    try {
+      const result = await getReservationCreationResult(creationKey.current)
+      if (!mounted.current || session !== getSessionVersion()) return
+      setCompletedId(result.reservationId)
+      setFailure(undefined)
+      setRecovered(true)
+      setState('success')
+      onComplete?.(result.reservationId)
+    } catch (error) {
+      if (!mounted.current || session !== getSessionVersion()) return
+      setFailure({
+        recovery: 'verify',
+        message:
+          error instanceof ApiError && error.status === 404
+            ? '요청 키로 확인되는 예약이 아직 없습니다. 처리 중이거나 조회 기간이 지났을 수 있습니다. 새로 제출하기 전에 내 예약을 확인하세요.'
+            : '예약 결과 조회에 실패했습니다. 예약 요청은 다시 전송하지 않았습니다. 내 예약에서 확인하거나 조회를 다시 시도하세요.',
+      })
+    } finally {
+      checking.current = false
+      if (mounted.current) setIsChecking(false)
+    }
+  }
   return (
     <>
       {state === 'pending' && (
@@ -71,7 +107,14 @@ export function BookingSubmit({
             {failure.message}
           </p>
           {failure.recovery === 'verify' && (
-            <Link to={routePaths.reservations}>내 예약에서 결과 확인</Link>
+            <>
+              {canLookUp && (
+                <button type="button" disabled={isChecking} onClick={() => void checkResult()}>
+                  {isChecking ? '예약 결과 확인 중' : '요청 키로 예약 결과 확인'}
+                </button>
+              )}
+              <Link to={routePaths.reservations}>내 예약에서 결과 확인</Link>
+            </>
           )}
           {failure.recovery === 'recheck' && onRecheck && (
             <button type="button" onClick={onRecheck}>
@@ -82,7 +125,7 @@ export function BookingSubmit({
       )}
       {state === 'success' ? (
         <p role="status">
-          예약이 생성되었습니다.{' '}
+          {recovered ? '저장된 예약 결과를 확인했습니다.' : '예약이 생성되었습니다.'}{' '}
           <Link to={`${routePaths.reservations}/${completedId}`}>저장된 예약 확인</Link>
         </p>
       ) : (

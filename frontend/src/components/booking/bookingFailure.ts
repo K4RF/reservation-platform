@@ -18,6 +18,8 @@ export function bookingFailure(error: unknown): {
     }
   if (error.status === 403)
     return { message: '예약 권한이 없습니다. 계정과 접근 권한을 확인하세요.', recovery: 'verify' }
+  if (error.code === 'RESERVATION_011' || error.code === 'RESERVATION_013')
+    return { message: error.message, recovery: 'verify' }
   const detail = error.fieldErrors.map((field) => `${field.field}: ${field.message}`).join(' / ')
   const recheck = error.status === 404 || error.status === 409
   return {
