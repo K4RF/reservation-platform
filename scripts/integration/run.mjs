@@ -7,6 +7,7 @@ import {
   openSync,
   readdirSync,
   realpathSync,
+  rmSync,
   rmdirSync,
   unlinkSync,
 } from "node:fs";
@@ -30,6 +31,7 @@ const admin = process.argv.slice(2).includes("--admin");
 const recovery = process.argv.slice(2).includes("--recovery");
 const locations = process.argv.slice(2).includes("--locations");
 const mediaRelocation = process.argv.slice(2).includes("--media-relocation");
+const backupRestore = process.argv.slice(2).includes("--backup-restore");
 const allowedArgs = new Set([
   "--hold",
   "--auth",
@@ -39,6 +41,7 @@ const allowedArgs = new Set([
   "--recovery",
   "--locations",
   "--media-relocation",
+  "--backup-restore",
 ]);
 const allowedEnv =
   /^(path|pathext|systemroot|systemdrive|windir|comspec|home|homedrive|homepath|userprofile|appdata|localappdata|programdata|programfiles(?:\(x86\))?|programw6432|temp|tmp|tmpdir|lang)$/i;
@@ -46,16 +49,18 @@ const hostEnv = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => allowedEnv.test(key)),
 );
 const project = `reservation-integration-${randomBytes(6).toString("hex")}`;
-const credentials = {
+const newCredentials = () => ({
   MYSQL_DATABASE: "reservation_integration",
   MYSQL_USER: "reservation_integration",
   MYSQL_PASSWORD: randomBytes(24).toString("hex"),
   MYSQL_ROOT_PASSWORD: randomBytes(24).toString("hex"),
-};
-const composeArgs = [
+});
+let activeProject = project;
+const projects = new Map([[project, newCredentials()]]);
+const composeArgs = (name) => [
   "compose",
   "--project-name",
-  project,
+  name,
   "--env-file",
   join(root, ".env_sample"),
   "--file",
@@ -66,6 +71,7 @@ let scratch;
 let started = false;
 
 function docker(args, options = {}) {
+  const credentials = projects.get(activeProject);
   const result = spawnSync("docker", args, {
     cwd: root,
     env: { ...hostEnv, ...credentials, INTEGRATION_MYSQL_PORT: mysqlPort },
@@ -88,7 +94,7 @@ function docker(args, options = {}) {
 }
 
 function compose(args, options) {
-  return docker([...composeArgs, ...args], options);
+  return docker([...composeArgs(activeProject), ...args], options);
 }
 
 function sql(statement) {
@@ -205,10 +211,12 @@ let passed = false;
 try {
   if (process.argv.slice(2).some((arg) => !allowedArgs.has(arg)))
     throw new Error(
-      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation",
+      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore",
     );
-  if (mediaRelocation && process.argv.length !== 3)
-    throw new Error("Media relocation must run on its own isolated stack");
+  if ((mediaRelocation || backupRestore) && process.argv.length !== 3)
+    throw new Error(
+      "Media relocation or backup restore must run on its own isolated stack",
+    );
   const fixturePassword = process.env.INTEGRATION_FIXTURE_PASSWORD || undefined;
   const passwordBytes = Buffer.byteLength(fixturePassword ?? "");
   if (fixturePassword && (!hold || passwordBytes > 72 || passwordBytes < 12))
@@ -285,7 +293,9 @@ try {
     ])
   )
     throw new Error("The generated Compose project is not empty");
-  await Promise.all((mediaRelocation ? ports.slice(1) : ports).map(freePort));
+  await Promise.all(
+    (mediaRelocation || backupRestore ? ports.slice(1) : ports).map(freePort),
+  );
   const local = join(root, ".local");
   mkdirSync(local, { recursive: true });
   if (!inside(root, realpathSync(local)))
@@ -301,8 +311,6 @@ try {
   console.log("MySQL 8.4, Redis 7.4, Kafka 4.3.1 healthy");
   const backendEnv = {
     DB_URL: `jdbc:mysql://127.0.0.1:${mysqlPort}/reservation_integration`,
-    MYSQL_USER: credentials.MYSQL_USER,
-    MYSQL_PASSWORD: credentials.MYSQL_PASSWORD,
     REDIS_HOST: "127.0.0.1",
     REDIS_PORT: "56399",
     KAFKA_BOOTSTRAP_SERVERS: "127.0.0.1:59399",
@@ -315,7 +323,7 @@ try {
   };
   let backendRuns = 0;
   let currentBackend;
-  const startBackend = async (mediaRoot) => {
+  const startBackend = async (mediaRoot, restore = false) => {
     if (currentBackend)
       throw new Error(
         "Stop the current Backend before changing the Media mount",
@@ -333,8 +341,21 @@ try {
       backendCwd,
       {
         ...backendEnv,
+        MYSQL_USER: projects.get(activeProject).MYSQL_USER,
+        MYSQL_PASSWORD: projects.get(activeProject).MYSQL_PASSWORD,
         MEDIA_STORAGE_ROOT: mediaRoot,
-        ...(mediaRelocation && { MEDIA_CLEANUP_SCHEDULING_ENABLED: "false" }),
+        ...((mediaRelocation || backupRestore) && {
+          MEDIA_CLEANUP_SCHEDULING_ENABLED: "false",
+        }),
+        ...(backupRestore && {
+          SPRING_PROFILES_ACTIVE: "schema-managed",
+          KAFKA_CONSUMER_GROUP_ID: "reservation-backup-drill",
+          RESERVATION_IDEMPOTENCY_CLEANUP_ENABLED: "false",
+        }),
+        ...(restore && {
+          RESERVATION_KAFKA_ENABLED: "false",
+          RESERVATION_KAFKA_OUTBOX_ENABLED: "false",
+        }),
       },
       name,
     );
@@ -348,7 +369,88 @@ try {
     currentBackend = undefined;
     await freePort(18099);
   };
-  if (mediaRelocation) {
+  if (backupRestore) {
+    const { verifyBackupRestore } = await import("./backup-restore.mjs");
+    const newRestoreEnvironment = (slot) => {
+      if (
+        currentBackend ||
+        !["early", "late"].includes(slot) ||
+        projects.has(`${project}-${slot}`)
+      )
+        throw new Error("Expected stopped Backend and fresh restore namespace");
+      compose(["stop"]);
+      activeProject = `${project}-${slot}`;
+      projects.set(activeProject, newCredentials());
+      for (const kind of ["container", "volume", "network"]) {
+        if (
+          docker([
+            kind,
+            "ls",
+            ...(kind === "container" ? ["-a"] : []),
+            "-q",
+            "--filter",
+            `label=com.docker.compose.project=${activeProject}`,
+          ])
+        )
+          throw new Error("Restore project is not empty");
+      }
+      console.log(
+        `Provisioning fresh isolated restore project ${activeProject}`,
+      );
+      compose([
+        "up",
+        "-d",
+        "--wait",
+        "--wait-timeout",
+        "150",
+        "mysql",
+        "redis",
+      ]);
+    };
+    const schema = (action) => {
+      if (!["migrate", "inspect"].includes(action))
+        throw new Error("Unexpected schema command");
+      const creds = projects.get(activeProject);
+      const result = spawnSync(
+        javaExecutable,
+        [
+          "-Dloader.main=junsik.reservation.migration.SchemaMigration",
+          "-cp",
+          join(jars, artifacts[0]),
+          "org.springframework.boot.loader.launch.PropertiesLauncher",
+          action,
+        ],
+        {
+          env: {
+            ...hostEnv,
+            MIGRATION_DB_URL: backendEnv.DB_URL,
+            MIGRATION_EXPECTED_SCHEMA: creds.MYSQL_DATABASE,
+            MIGRATION_DB_USER: creds.MYSQL_USER,
+            MIGRATION_DB_PASSWORD: creds.MYSQL_PASSWORD,
+          },
+          cwd: backendCwd,
+          timeout: 50_000,
+          encoding: "utf8",
+          windowsHide: true,
+        },
+      );
+      if (
+        result.status !== 0 ||
+        result.stdout.trim().split(/\r?\n/).at(-1) !== "MANAGED_V4"
+      )
+        throw new Error(`Isolated schema ${action} failed`);
+    };
+    await verifyBackupRestore({
+      apiOrigin,
+      sql,
+      compose,
+      scratch,
+      startBackend,
+      stopBackend,
+      newRestoreEnvironment,
+      schema,
+    });
+  } else if (mediaRelocation) {
     const { verifyMediaRelocation } = await import("./media-relocation.mjs");
     await verifyMediaRelocation({
       apiOrigin,
@@ -451,7 +553,7 @@ try {
   await Promise.all(children.map(({ stopped }) => stopped));
   if (started && passed) {
     try {
-      compose(["down", "--volumes"]);
+      for (activeProject of projects.keys()) compose(["down", "--volumes"]);
       const resolved = realpathSync(scratch);
       const resolvedParent = realpathSync(dirname(scratch));
       if (
@@ -460,37 +562,42 @@ try {
         !/^integration-[A-Za-z0-9]+$/.test(basename(resolved))
       )
         throw new Error("Refusing to delete an unexpected scratch path");
-      for (const name of mediaRelocation
-        ? ["media", "media-target", "media-hold"]
-        : ["media"]) {
-        const mediaRoot = join(resolved, name);
-        if (realpathSync(mediaRoot) !== mediaRoot)
-          throw new Error("Refusing to clean an unexpected Media directory");
-        const files = readdirSync(mediaRoot, { withFileTypes: true });
-        if (
-          files.some(
-            (entry) =>
-              !entry.isFile() ||
-              !/^[a-f0-9-]{36}\.(png|jpg|jpeg|webp)$/.test(entry.name),
+      if (backupRestore) {
+        // Exactly the canonical mkdtemp path created by this run; no foreign stack or artifact.
+        rmSync(resolved, { recursive: true });
+      } else {
+        for (const name of mediaRelocation
+          ? ["media", "media-target", "media-hold"]
+          : ["media"]) {
+          const mediaRoot = join(resolved, name);
+          if (realpathSync(mediaRoot) !== mediaRoot)
+            throw new Error("Refusing to clean an unexpected Media directory");
+          const files = readdirSync(mediaRoot, { withFileTypes: true });
+          if (
+            files.some(
+              (entry) =>
+                !entry.isFile() ||
+                !/^[a-f0-9-]{36}\.(png|jpg|jpeg|webp)$/.test(entry.name),
+            )
           )
-        )
-          throw new Error(
-            "Unexpected Media contents; inspect the isolated scratch path",
-          );
-        for (const file of files) unlinkSync(join(mediaRoot, file.name));
-        await removeDirectory(mediaRoot);
+            throw new Error(
+              "Unexpected Media contents; inspect the isolated scratch path",
+            );
+          for (const file of files) unlinkSync(join(mediaRoot, file.name));
+          await removeDirectory(mediaRoot);
+        }
+        await removeDirectory(join(resolved, "backend"));
+        for (const name of mediaRelocation
+          ? [
+              "backend.log",
+              "backend-2.log",
+              "backend-3.log",
+              "media-manifest.json",
+            ]
+          : ["backend.log", "vite.log"])
+          unlinkSync(join(resolved, name));
+        await removeDirectory(resolved);
       }
-      await removeDirectory(join(resolved, "backend"));
-      for (const name of mediaRelocation
-        ? [
-            "backend.log",
-            "backend-2.log",
-            "backend-3.log",
-            "media-manifest.json",
-          ]
-        : ["backend.log", "vite.log"])
-        unlinkSync(join(resolved, name));
-      await removeDirectory(resolved);
       console.log(
         "Removed only the isolated project, its volumes and scratch files",
       );
@@ -503,7 +610,7 @@ try {
     }
   } else if (started) {
     console.error(
-      `Isolation preserved for inspection: ${project}; see the runbook for scoped cleanup`,
+      `Isolation preserved for inspection: ${[...projects.keys()].join(", ")}; see the runbook for scoped cleanup`,
     );
   }
 }
