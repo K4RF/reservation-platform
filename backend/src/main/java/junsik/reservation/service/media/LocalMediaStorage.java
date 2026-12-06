@@ -24,9 +24,10 @@ public class LocalMediaStorage {
 
 	public void delete(String key) throws IOException {
 		validateKey(key);
-		Path root;
-		try { root = properties.root().toAbsolutePath().normalize().toRealPath(); }
-		catch (java.nio.file.NoSuchFileException absent) { return; }
+		// Missing storage is not evidence that an individual file was deleted.
+		// Leave the durable intent pending if the configured volume cannot be reached.
+		Path root = properties.root().toAbsolutePath().normalize().toRealPath();
+		if (!Files.isDirectory(root)) { throw new IOException("Media storage is not a directory"); }
 		Path file = root.resolve(key);
 		if (Files.isSymbolicLink(file) || (Files.exists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)
 				&& !Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
