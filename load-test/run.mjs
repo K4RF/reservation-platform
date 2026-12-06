@@ -33,6 +33,7 @@ import {
 import { pollDelta, pollSnapshot } from "./outbox-poll.mjs";
 import { explores, lifecycleReadOnly } from "./k6/lifecycle-cases.js";
 import { verifyFault } from "./fault-verification.mjs";
+import { verifyRedisRecovery } from "./redis-recovery.mjs";
 
 const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const loadDir = join(root, "load-test");
@@ -41,7 +42,7 @@ const scratch = join(root, ".local", "load-test");
 const group = "com.docker.compose.project";
 const hash = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 function harnessHash() {
-  const files = ["compose.yaml", "config.mjs", "run.mjs", "metrics.mjs", "verification.mjs", "fixture.mjs",
+  const files = ["compose.yaml", "redis-aof.compose.yaml", "redis-recovery.mjs", "config.mjs", "run.mjs", "metrics.mjs", "verification.mjs", "fixture.mjs",
     "observe/Observe.java", "fault-verification.mjs", "k6/baseline.js", "k6/profiles.js", "k6/requests.js",
     "catalog-seed.mjs", "catalog-diagnostics.mjs", "k6/catalog.js", "k6/catalog-cases.js",
     "detail-diagnostics.mjs", "k6/detail.js", "k6/detail-cases.js",
@@ -89,8 +90,8 @@ function openRun(runtime, m) {
   const { id, project } = m;
   const dir = safeReal(join(scratch, id), "directory");
   const results = safeReal(join(dir, "results"), "directory");
-  const expected = servicesFor(m.workload, m.monitoring);
-  const allowedVolumes = volumesFor(expected);
+  const expected = servicesFor(m.workload, m.monitoring, m.recovery);
+  const allowedVolumes = volumesFor(expected, m.recovery);
   const monitorSources = { scrape: join(dir, "scrape.secret"), grafana: join(dir, "grafana.secret"),
     mysql: join(dir, "mysql.secret"),
     prometheus: join(monitorDir, "prometheus.yml"), datasource: join(monitorDir, "datasource.yml"),
@@ -116,8 +117,9 @@ function openRun(runtime, m) {
   if (lstatSync(emptyEnv).size !== 0) throw new Error("The isolated Compose env file is not empty");
   const composeArgs = ["compose", "--project-name", project, "--project-directory", loadDir,
     "--env-file", emptyEnv, "--file", join(loadDir, "compose.yaml"),
+    ...(m.recovery === "aof" ? ["--file", safeReal(join(loadDir, "redis-aof.compose.yaml"), "file")] : []),
     ...(m.monitoring ? ["--file", safeReal(join(monitorDir, "compose.yaml"), "file")] : []),
-    ...(m.workload.creation === "peer" ? ["--profile", "creation-peer"] : [])];
+    ...(expected.includes("backend-peer") ? ["--profile", "creation-peer"] : [])];
   const compose = (args, options = {}) => runtime.docker([...composeArgs, ...args],
     { label: "Compose " + args.slice(0, args[0] === "exec" ? 1 : 2).join(" "), ...options, env });
   const docker = runtime.docker;
@@ -142,7 +144,7 @@ function openRun(runtime, m) {
     const networks = named("network", [project + "_default"]);
     const volumes = named("volume", allowedVolumes.map((v) => project + "_" + v));
     for (const [kind, list] of [["container", unique], ["network", networks], ["volume", volumes]])
-      for (const row of list) checkResource(row, id, kind, expected, monitorSources);
+      for (const row of list) checkResource(row, id, kind, expected, monitorSources, m.recovery);
     const services = Object.fromEntries(unique.map((c) => [c.Config.Labels["com.docker.compose.service"], c]));
     if (Object.entries(services).some(([svc, record]) =>
       (m.resources?.[svc] && m.resources[svc] !== record.Id) || (m.images?.[svc] && m.images[svc] !== record.Image)) ||
@@ -307,7 +309,7 @@ function withLock(run, fn) {
 }
 
 async function prepare(runtime, settings) {
-  if (settings.workload.creation === "peer" && (runtime.info.cpus < 6 || runtime.info.bytes < 7 * 1024 ** 3))
+  if ((settings.workload.creation === "peer" || settings.recovery) && (runtime.info.cpus < 6 || runtime.info.bytes < 7 * 1024 ** 3))
     throw new Error("Peer probe requires a local engine with at least 6 CPUs and 7 GiB");
   if (settings.monitoring && (runtime.info.cpus < 6 || runtime.info.bytes < 6 * 1024 ** 3))
     throw new Error("Monitoring requires a local engine with at least 6 CPUs and 6 GiB");
@@ -339,6 +341,7 @@ async function prepare(runtime, settings) {
   const path = join(dir, "manifest.json");
   json(path, m);
   const run = openRun(runtime, m);
+  const expected = servicesFor(m.workload, m.monitoring, m.recovery);
   const initialServices = m.monitoring ? servicesFor(m.workload, m.monitoring) : SERVICES;
   console.log("Isolated run " + id + " (no host ports)");
   await withLock(run, async () => {
@@ -349,16 +352,16 @@ async function prepare(runtime, settings) {
       run.compose(["up", "-d", "--wait", "--wait-timeout", "160", ...initialServices], { timeout: 210_000, label: "Isolated startup" });
       run.resources(true, initialServices);
       run.fixture("ready");
-      if (m.workload.creation === "peer") {
+      if (expected.includes("backend-peer")) {
         // Let the primary finish the initial Hibernate schema update before adding a peer.
         run.compose(["up", "-d", "--no-deps", "backend-peer"], { label: "Isolated peer startup" });
         run.resources(true);
         run.fixture("ready-peer");
       }
       const owned = run.resources(true);
-      m.resources = Object.fromEntries(servicesFor(m.workload, m.monitoring).map((name) => [name, owned.services[name].Id]));
+      m.resources = Object.fromEntries(expected.map((name) => [name, owned.services[name].Id]));
       m.network = owned.networks[0].Id;
-      m.images = Object.fromEntries(servicesFor(m.workload, m.monitoring).map((name) => [name, owned.services[name].Image]));
+      m.images = Object.fromEntries(expected.map((name) => [name, owned.services[name].Image]));
       if (m.images["backend-peer"] && m.images["backend-peer"] !== m.images.backend)
         throw new Error("Isolated peer image does not match the primary");
       try {
@@ -369,7 +372,7 @@ async function prepare(runtime, settings) {
       }
       if (run.sql("SELECT DATABASE();") !== "reservation_load") throw new Error("Unexpected isolated DB");
       if (m.monitoring) run.provisionMysqlObserver();
-      for (const service of servicesFor(m.workload).filter((name) => name.startsWith("backend")))
+      for (const service of expected.filter((name) => name.startsWith("backend")))
         run.compose(["exec", "-T", service, "sh", "-c",
           'test ! -e /isolated/.env && test ! -e /.env && javac -d /tmp /Observe.java']);
       if (m.monitoring) m.monitoringStartup = await run.monitor();
@@ -479,9 +482,10 @@ async function finishLifecycle(run, m, { first, previous, offsets, pre, code, me
   const current = lifecycleSnapshot(run, first, mode);
   const reconciled = reconcileLifecycle({ mode, first, previous, current, events, ledger, summary, roomMode: m.room });
   report("lifecycle-reconciliation.json", reconciled);
-  const log = !lifecycleReadOnly(mode) && run.docker([
-    "logs", "--since", m.measurement.startedAt, m.resources.backend,
-  ], { label: "Isolated Outbox observation" });
+  // Either live instance may publish a batch or process the assigned partition after restart.
+  const log = !lifecycleReadOnly(mode) && ["backend", ...(m.recovery ? ["backend-peer"] : [])]
+    .map(name => run.docker(["logs", "--since", m.measurement.startedAt, m.resources[name]],
+      { label: "Isolated Outbox observation: " + name })).join("\n");
   const timings = log && lifecycleTimings(log, events);
   if (log) {
     const lines = log.split(/\r?\n/);
@@ -523,7 +527,7 @@ async function finishLifecycle(run, m, { first, previous, offsets, pre, code, me
       throw new Error("A rejected control changed durable state");
   }
   report("lifecycle-broker.json", await verifyBroker(run, { m, before: offsets, events,
-    drain: (target) => drain(target, 50_000), canary: mode === "write", report }));
+    drain: (target) => drain(target, 50_000), canary: mode === "write" || Boolean(m.recovery), report }));
   run.resources(true);
   return summary;
 }
@@ -575,7 +579,7 @@ async function execute(run, m, path) {
         run.sql("UPDATE members SET role='ADMIN' WHERE id=" + adminId +
           " AND email='load-admin@example.test' AND role='USER'; SELECT ROW_COUNT();") !== "1")
       throw new Error("Cannot grant fixture admin in the isolated DB");
-    const seeded = JSON.parse(run.fixture("seed", String(m.seed), m.stay, m.profile));
+    const seeded = JSON.parse(run.fixture("seed", String(m.seed), m.stay, m.profile, m.recovery ?? ""));
     let pre = await drain(run);
     for (const [key, value] of Object.entries(seeded.counts))
       if (pre.db[key] !== value) throw new Error("Seed count mismatch: " + key);
@@ -719,6 +723,7 @@ async function execute(run, m, path) {
       let summary;
       try {
         summary = await finishLifecycle(run, m, { first, previous, offsets, pre, code, measureError, report });
+        if (m.recovery) await verifyRedisRecovery(run, m, (target) => drain(target, 50_000), report);
         const durable = readJson(safeReal(join(run.results, "verification.json"), "file"));
         verifyHttpWindow(summary, durable.after.reservations - durable.before.reservations);
       } catch (verificationFailure) {
@@ -863,7 +868,7 @@ try {
       }
       if (options.action === "reset") {
         run.resources();
-        await prepare(runtime, Object.fromEntries(["seed", "stay", "profile", "cache", "room", "catalogSize", "outboxPoll", "monitoring", "httpMetrics", "workload"]
+        await prepare(runtime, Object.fromEntries(["seed", "stay", "profile", "cache", "room", "catalogSize", "outboxPoll", "monitoring", "httpMetrics", "recovery", "workload"]
           .map((key) => [key, m[key]])));
       }
     });

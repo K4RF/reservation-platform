@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { rows } from "./lifecycle-verification.mjs";
+import { kafkaLag } from "./metrics.mjs";
 
 const source = "reservation.events.v1";
 const dlt = source + ".dlt";
@@ -32,6 +33,23 @@ export function brokerOffsets(run) {
     return result.map(([, , offset]) => Number(offset));
   };
   return { source: read(source), dlt: read(dlt) };
+}
+
+export function verifyRetainedKafka(before, after) {
+  if (!same(before, after) || before.group.length !== 3 ||
+      !before.group.some(row => row.current > 0) || !before.topics.source.some(offset => offset > 0))
+    throw new Error("Broker restart did not preserve topic metadata, end offsets and committed group offsets");
+}
+
+function brokerCheckpoint(run) {
+  // Topic IDs distinguish retained logs from newly created topics with the same names.
+  const ids = [source, dlt].map(topic => {
+    const description = kafka(run, "kafka-topics", ["--describe", "--topic", topic]);
+    const match = /\bTopicId:\s*([A-Za-z0-9_-]{22})\s+PartitionCount:\s*3\b/.exec(description);
+    if (!match) throw new Error("Missing isolated topic ID or partition count");
+    return match[1];
+  });
+  return { ids, topics: brokerOffsets(run), group: kafkaLag(run.compose, 20_000) };
 }
 
 function readSource(run, start, end) {
@@ -130,12 +148,27 @@ export async function kafkaOutage(run, m, measure, report) {
   const owned = m.resources.kafka;
   if (run.resources(true).services.kafka?.Id !== owned) throw new Error("Unsafe broker outage scope");
   const evidence = { stopped: false, restored: false, pending: [], producerMaxBlockMs: outageProducerMaxBlockMs };
+  const appNames = ["backend-peer", "backend"];
+  const appsStopped = [];
+  const appCommand = (name, action) => {
+    const state = run.resources();
+    const app = state.services[name];
+    if (app?.Id !== m.resources[name] || state.services.k6?.State.Running)
+      throw new Error("Unsafe Backend restart scope");
+    if (action === "stop" && app.State.Running)
+      run.docker(["stop", "--time", "20", app.Id], { label: "Stop owned " + name });
+    if (action === "start" && !app.State.Running)
+      run.docker(["start", app.Id], { label: "Restart owned " + name });
+    if (run.resources().services[name]?.State.Running !== (action === "start"))
+      throw new Error("Unexpected Backend state after " + action);
+  };
   const requireOwned = () => {
     const broker = run.resources().services.kafka;
     if (broker?.Id !== owned) throw new Error("Owned Kafka instance was replaced");
     return broker;
   };
   try {
+    if (m.recovery) evidence.before = brokerCheckpoint(run);
     run.docker(["stop", "--time", "5", owned], { label: "Stop owned broker only" });
     if (requireOwned().State.Running) throw new Error("Owned broker did not stop");
     evidence.stopped = true;
@@ -155,6 +188,16 @@ export async function kafkaOutage(run, m, measure, report) {
           } while (Date.now() < deadline);
           if (evidence.telemetry.metrics.pending !== 3 || evidence.telemetry.metrics.blocked !== 2)
             throw new Error("No bounded observation of three pending rows and two blocked successors");
+        }
+        if (m.recovery) {
+          for (const name of appNames) {
+            appsStopped.push(name); // Keep track even if stop inspection subsequently fails.
+            appCommand(name, "stop");
+          }
+          evidence.appsStopped = lifecycleEvents(run, m.lifecycleWatermark).map(({ eventId, status, processedAt }) =>
+            ({ eventId, status, processedAt }));
+          if (!same(evidence.appsStopped, evidence.pending.map(({ eventId, status, processedAt }) =>
+            ({ eventId, status, processedAt })))) throw new Error("Durable PENDING changed after Backend stop");
         }
         return code;
       }
@@ -177,8 +220,24 @@ export async function kafkaOutage(run, m, measure, report) {
         await delay(1000);
       } while (Date.now() < deadline);
       if (!evidence.restored) throw new Error("Owned broker restart did not recover");
+      if (appsStopped.length === appNames.length) {
+        evidence.after = brokerCheckpoint(run);
+        verifyRetainedKafka(evidence.before, evidence.after);
+        evidence.persistenceVerified = true;
+      }
     } finally {
-      report("lifecycle-outage.json", evidence);
+      try {
+        if (evidence.restored && appsStopped.length) {
+          evidence.appRestartAt = new Date().toISOString();
+          for (const name of appsStopped.reverse()) appCommand(name, "start");
+          run.fixture("ready");
+          if (appsStopped.includes("backend-peer")) run.fixture("ready-peer");
+          run.resources(true);
+          evidence.appsReadyAt = new Date().toISOString();
+        }
+      } finally {
+        report("lifecycle-outage.json", evidence);
+      }
     }
   }
 }

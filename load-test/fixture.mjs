@@ -47,7 +47,7 @@ async function api(path, { method = "GET", body, token, status = 200, tag, heade
   } catch {
     throw new Error("Transport failure in " + (tag ?? method) + "; no replay");
   }
-  if (response.status !== status) {
+  if (!(Array.isArray(status) ? status.includes(response.status) : response.status === status)) {
     await response.body?.cancel();
     throw new Error((tag ?? method) + " returned HTTP " + response.status);
   }
@@ -58,7 +58,7 @@ async function api(path, { method = "GET", body, token, status = 200, tag, heade
   const data = response.headers.get("content-type")?.includes("json")
     ? await response.json()
     : await response.arrayBuffer();
-  return { data, headers: response.headers };
+  return { data, headers: response.headers, status: response.status };
 }
 const get = async (path, token) => (await api(path, { token })).data;
 const post = async (path, body, token, tag) =>
@@ -88,7 +88,7 @@ async function upload(path, token) {
 }
 
 const detailAdminFile = "/private/detail-admin.json";
-async function seed(seedNumber, firstDay, profile) {
+async function seed(seedNumber, firstDay, profile, recovery) {
   const admin = await login(read(adminFile));
   unlinkSync(adminFile);
   if (profile === "detail-lifecycle") save(detailAdminFile, { runId, admin });
@@ -152,7 +152,7 @@ async function seed(seedNumber, firstDay, profile) {
   for (let i = 0; i < accountCount; i++) {
     const user = credentials(i);
     const member = await post("/members", user, undefined, "member seed");
-    if (i === 0 && profile === "smoke") {
+    if (i === 0 && (profile === "smoke" || recovery)) {
       const { data } = await api("/auth/login", { method: "POST", body: user, tag: "fault fixture login" });
       ensure(data.accessToken && data.refreshToken, "Missing fault fixture tokens");
       save("/private/fault-auth.json", { runId, user, refreshToken: data.refreshToken });
@@ -402,6 +402,70 @@ async function faultHttp(fault, phase) {
   }
   return { responses: rows, inconclusive: false };
 }
+
+async function recoveryHttp(phase, policy) {
+  ensure(["volatile", "aof"].includes(policy), "Invalid recovery policy");
+  const f = lifecycleFixture(), room = f.rooms.at(-1), accommodation = f.accommodations.at(-1);
+  const auth = read("/private/fault-auth.json");
+  ensure(auth.runId === runId, "Recovery fixture ownership mismatch");
+  const token = f.accounts[0].token;
+  const details = async () => {
+    const [a, r] = await Promise.all([get("/accommodations/" + accommodation.id), get("/rooms/" + room.id)]);
+    ensure(a.accommodationId === accommodation.id && r.roomId === room.id && r.nightlyPrice === room.price,
+      "Catalog recovery differs from fixture");
+    return { accommodation: 200, room: 200 };
+  };
+  const refresh = (value, status) => api("/auth/reissue", {
+    method: "POST", body: { refreshToken: value }, status, tag: "recovery refresh", timeout: 12_000,
+  });
+  const create = (account, peer, status, name) => api("/reservations", {
+    method: "POST", body: { roomId: room.id, checkInDate: f.days[0], checkOutDate: f.days[1],
+      guestCount: 2, representativeGuest: guest }, token: f.accounts[account].token,
+    peer, status, tag: name, timeout: 12_000,
+  });
+  const summary = (r) => ({ status: r.status, ...(r.status >= 400 && { code: r.data.code }),
+    correlationId: ensure(r.headers.get("x-correlation-id"), "Missing recovery correlation") });
+  if (phase === "before") return details();
+  if (phase === "unavailable") {
+    const results = await Promise.allSettled([details(), refresh(auth.refreshToken, 500),
+      create(4, false, 503, "create while Redis is unavailable")]);
+    ensure(results.every(r => r.status === "fulfilled"), "Incomplete outage HTTP response; do not replay");
+    const [catalog, session, booking] = results.map(r => r.value);
+    ensure(session.data.code === "COMMON_003" && booking.data.code === "INVENTORY_013",
+      "Unexpected Redis outage error code");
+    const owned = await get("/reservations/" + f.accounts[0].reservationId, token);
+    ensure(owned.reservationId === f.accounts[0].reservationId && owned.status === "CONFIRMED", "Access token read failed");
+    return { catalog, access: 200, refresh: summary(session), booking: summary(booking) };
+  }
+  if (phase === "lease") {
+    const held = await create(5, false, 409, "create behind surviving lease");
+    ensure(held.data.code === "INVENTORY_012", "Surviving lease did not block acquisition");
+    return summary(held);
+  }
+  if (phase === "after") {
+    const old = await refresh(auth.refreshToken, policy === "aof" ? 200 : 401);
+    if (policy === "aof") ensure(old.data.accessToken, "AOF refresh did not issue an access token");
+    else ensure(old.data.code === "AUTH_006", "Volatile refresh did not require login");
+    const result = { ...(await details()), oldRefresh: summary(old) };
+    if (policy === "volatile") {
+      const { data } = await api("/auth/login", { method: "POST", body: auth.user, tag: "explicit recovery login" });
+      result.newRefreshStatus = (await refresh(ensure(data.refreshToken, "Missing new refresh token"), 200)).status;
+    }
+    return result;
+  }
+  ensure(phase === "race", "Invalid recovery phase");
+  const outcomes = await Promise.allSettled([create(6, false, [201, 409], "primary last unit"),
+    create(7, true, [201, 409], "peer last unit")]);
+  ensure(outcomes.every(r => r.status === "fulfilled"), "Incomplete last-unit response; do not replay");
+  return outcomes.map(({ value: r }, i) => {
+    if (r.status === 201) {
+      ensure(r.data.reservationId > 0 && r.data.roomId === room.id && r.data.totalAmount === room.firstPrice,
+        "Winning booking price or room differs");
+      return { ...summary(r), backend: i ? "peer" : "primary", reservationId: r.data.reservationId };
+    }
+    return { ...summary(r), backend: i ? "peer" : "primary" };
+  });
+}
 async function seedHistory() {
   const f = lifecycleFixture(), owner = f.accounts[0];
   const expected = stay(f, f.rooms[0], owner.memberId, 0, 2, 30);
@@ -467,7 +531,7 @@ try {
     save(adminFile, admin);
     console.log(ensure(member.memberId, "Missing fixture admin ID"));
   } else if (action === "seed") {
-    await seed(Number(args[0]), args[1], args[2] ?? "baseline");
+    await seed(Number(args[0]), args[1], args[2] ?? "baseline", args[3]);
   } else if (action === "smoke") {
     await smoke(args[0]);
   } else if (action === "catalog-preflight") {
@@ -501,6 +565,8 @@ try {
     await lifecycleControls(Number(args[0]), Number(args[1]));
   } else if (action === "fault-http") {
     console.log(JSON.stringify(await faultHttp(args[0], args[1])));
+  } else if (action === "recovery-http") {
+    console.log(JSON.stringify(await recoveryHttp(args[0], args[1])));
   } else {
     throw new Error("Unknown fixture action");
   }
