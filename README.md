@@ -356,6 +356,7 @@ f0.6.0의 이슈별 증거, 최종 사용자 검수 절차와 다음 성능 테�
 - [MySQL·Hikari 지표와 검색/가용성 병목 진단 (#360)](docs/observability/mysql-hikari.md)
 - [Redis 상세 캐시와 예약 생성의 락·커밋 지표 (#361)](docs/observability/cache-lock-metrics.md)
 - [Kafka ACK·Outbox 커밋·Consumer 원장·offset lag 구분 (#362)](docs/observability/kafka-outbox.md)
+- [Redis·Kafka 영속성 정책과 장애 복구 (#381)](docs/observability/data-recovery.md)
 - [공통 API 오류](docs/api/error-response.md)
 
 ### 검증과 비교

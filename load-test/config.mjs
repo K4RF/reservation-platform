@@ -11,10 +11,10 @@ export const MONITOR_IMAGES = {
   prometheus: "prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9",
   grafana: "grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101",
 };
-export const servicesFor = (workload, monitoring) => [...SERVICES,
-  ...(workload.creation === "peer" ? ["backend-peer"] : []), ...(monitoring ? Object.keys(MONITOR_IMAGES) : [])];
+export const servicesFor = (workload, monitoring, recovery) => [...SERVICES,
+  ...(workload.creation === "peer" || recovery ? ["backend-peer"] : []), ...(monitoring ? Object.keys(MONITOR_IMAGES) : [])];
 export const VOLUMES = ["mysql-data", "kafka-data", "kafka-config", "kafka-secrets", "media", "fixture-data"];
-export const volumesFor = (services) => [...VOLUMES, ...Object.keys(MONITOR_IMAGES)
+export const volumesFor = (services, recovery) => [...VOLUMES, ...(recovery === "aof" ? ["redis-data"] : []), ...Object.keys(MONITOR_IMAGES)
   .filter((service) => services.includes(service)).map((service) => service + "-data")];
 export const K6 = "grafana/k6:2.0.0@sha256:a33a0cfdc4d2483d6b7a3a22e726a499ff2831a671a49239104cd34a9937523c";
 export const hostEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
@@ -44,11 +44,18 @@ function checkHttpMetrics(profile, monitoring, value) {
       !["base", "histogram"].includes(value)))
     throw new Error("HTTP metric verification requires a supported monitored read/mixed/creation profile");
 }
+function checkRecovery(profile, cache, monitoring, value) {
+  if (value !== undefined && (!["volatile", "aof"].includes(value) || profile !== "lifecycle-broker-down" ||
+      cache !== "warm" || monitoring !== "on"))
+    throw new Error("Recovery requires lifecycle-broker-down, warm cache, monitoring and volatile or aof policy");
+  if (profile === "lifecycle-broker-down" && cache === "warm" && value === undefined)
+    throw new Error("Broker outage with warm cache is reserved for the recovery comparison");
+}
 export function argumentsFor([action, ...args]) {
   if (!["prepare", "run", "stop", "reset", "cleanup", "monitor-check", "dashboard-check", "alerts-check", "fault-check"].includes(action))
     throw new Error("See load-test/README.md for supported commands");
   const supported = action === "prepare" ?
-    ["confirm", "seed", "stay", "profile", "cache", "room", "catalog-size", "outbox-poll", "monitoring", "http-metrics"] :
+    ["confirm", "seed", "stay", "profile", "cache", "room", "catalog-size", "outbox-poll", "monitoring", "http-metrics", "recovery"] :
     action === "fault-check" ? ["confirm", "fault"] : ["confirm"];
   const id = action === "prepare" ? null : validateId(args.shift());
   const values = {};
@@ -75,7 +82,9 @@ export function argumentsFor([action, ...args]) {
   checkOutboxPoll(profile, outboxPoll);
   checkMonitoring(profile, monitoring);
   checkHttpMetrics(profile, monitoring, httpMetrics);
-  return { action, seed: Number(seed), stay, profile, cache, room, catalogSize, outboxPoll, monitoring, httpMetrics,
+  const recovery = values.recovery;
+  checkRecovery(profile, cache, monitoring, recovery);
+  return { action, seed: Number(seed), stay, profile, cache, room, catalogSize, outboxPoll, monitoring, httpMetrics, recovery,
     workload: plan(profile, cache, room, catalogSize) };
 }
 export function checkManifest(value, id, engine, requireIdentities = true) {
@@ -89,11 +98,12 @@ export function checkManifest(value, id, engine, requireIdentities = true) {
   checkOutboxPoll(value.profile, value.outboxPoll);
   checkMonitoring(value.profile, value.monitoring);
   checkHttpMetrics(value.profile, value.monitoring, value.httpMetrics);
+  checkRecovery(value.profile, value.cache, value.monitoring, value.recovery);
   if (requireIdentities && ["prepared", "running", "passed"].includes(value.state) &&
       (!/^sha256:[a-f0-9]{64}$/.test(value.generatorImage) ||
         !/^[a-f0-9]{64}$/.test(value.harnessSha256) ||
         !/^[a-f0-9]{64}$/.test(value.network) ||
-        servicesFor(value.workload, value.monitoring).some((service) => !/^[a-f0-9]{64}$/.test(value.resources?.[service])) ||
+        servicesFor(value.workload, value.monitoring, value.recovery).some((service) => !/^[a-f0-9]{64}$/.test(value.resources?.[service])) ||
         (value.monitoring && Object.keys(MONITOR_IMAGES).some((svc) => !/^sha256:[a-f0-9]{64}$/.test(value.images?.[svc])))))
     throw new Error("Missing manifest resource identities");
   return value;
@@ -108,14 +118,14 @@ function sameSource(actual, expected) {
   return normalize(actual) === normalize(expected);
 }
 
-export function checkResource(record, expectedId, kind, services = SERVICES, monitorSources = {}) {
+export function checkResource(record, expectedId, kind, services = SERVICES, monitorSources = {}, recovery) {
   const project = projectOf(expectedId);
   const labels = kind === "container" ? record.Config.Labels : record.Labels;
   if (labels?.[OWNED] !== expectedId || labels?.["com.docker.compose.project"] !== project)
     throw new Error("Foreign " + kind + " in run scope");
   if (kind === "network" && (record.Name !== project + "_default" || !record.Internal || record.Driver !== "bridge"))
     throw new Error("Run network is not a private bridge");
-  if (kind === "volume" && (!volumesFor(services).some((name) => record.Name === project + "_" + name) ||
+  if (kind === "volume" && (!volumesFor(services, recovery).some((name) => record.Name === project + "_" + name) ||
       record.Driver !== "local" || Object.keys(record.Options ?? {}).length))
     throw new Error("Unexpected storage in run scope");
   if (kind === "container") {
@@ -138,6 +148,15 @@ export function checkResource(record, expectedId, kind, services = SERVICES, mon
     }[service] ?? {};
     const mounts = record.Mounts ?? [];
     const monitorVolumes = { prometheus: "/prometheus", grafana: "/var/lib/grafana" };
+    const aof = recovery === "aof";
+    if (service === "redis" && recovery &&
+        (JSON.stringify(record.Config.Cmd) !== JSON.stringify(aof ?
+          ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec"] :
+          ["redis-server", "--save", "", "--appendonly", "no"]) ||
+          (aof ? (Object.hasOwn(record.HostConfig.Tmpfs ?? {}, "/data") ||
+            !mounts.some((m) => m.Type === "volume" && m.Destination === "/data")) :
+            !Object.hasOwn(record.HostConfig.Tmpfs ?? {}, "/data"))))
+      throw new Error("Unexpected Redis persistence policy");
     if (![...services, "k6"].includes(service) || record.Name !== "/" + project + "-" + suffix ||
         record.HostConfig.NetworkMode !== project + "_default" ||
         Object.keys(record.NetworkSettings?.Networks ?? {}).some((name) => name !== project + "_default") ||
@@ -148,6 +167,8 @@ export function checkResource(record, expectedId, kind, services = SERVICES, mon
         Object.keys(monitorBinds).some((dest) => !mounts.some((m) => m.Type === "bind" && m.Destination === dest)) ||
         mounts.some((m) => {
           if (m.Type === "volume") {
+            if (service === "redis" || m.Name === project + "_redis-data")
+              return service !== "redis" || !aof || m.Name !== project + "_redis-data" || m.Destination !== "/data" || !m.RW;
             if (Object.hasOwn(monitorVolumes, service))
               return m.Name !== project + "_" + service + "-data" || m.Destination !== monitorVolumes[service] || !m.RW;
             return !VOLUMES.some((v) => m.Name === project + "_" + v);

@@ -174,3 +174,8 @@ node load-test/run.mjs prepare --confirm=isolated --seed=361 "--stay=$stay" --pr
 
 Prometheus가 수집한 허용 라벨/수치만 `monitoring.json`의 `operational`에 남는다. 빈 배열은
 수집된 해당 시계열 없음이지 0으로 판정하지 않는다. [지표 해석과 대조 근거](cache-lock-metrics.md)를 참고한다.
+
+## Redis·Kafka 데이터 복구
+
+프로세스 재시작과 저장소 유실을 구분한다. Redis의 캐시·세션·락, Kafka 로그·그룹
+오프셋·Outbox/원장의 보존 결정과 검증은 [데이터 복구 절차](data-recovery.md)를 따른다.
