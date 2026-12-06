@@ -67,6 +67,9 @@ API 응답·실제 업무 커밋/복구 시각을 동일하게 해석하지 않�
 
 ### Kafka: drain 성공, 순서 검증 실패
 
+이 절은 수정 전의 기록이다. #380의 수정과 재검증은
+[Outbox 예약별 순서 검증](outbox-aggregate-ordering.md)을 참고한다.
+
 실 broker 중단 중 SQL과 Prometheus에서 pending 3건을 확인했다. 최초 일치 표본의 oldest age는
 9.65초였고 당시 producer 오류는 1건이었다. broker 복구 뒤 읽은 누적 send 오류는 4건이었다. 복구 후 SQL의
 Outbox·Consumer 원장은 시드 포함 각각 7건, Prometheus ACK·PUBLISHED commit·ledger commit도

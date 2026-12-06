@@ -40,13 +40,13 @@ class SchemaMigrationMySqlTest {
 		var fixture = fixture();
 		var migration = new SchemaMigration(fixture);
 		assertThat(migration.run("inspect")).isEqualTo("EMPTY");
-		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V3");
-		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V3");
+		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V4");
+		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V4");
 		assertThat(query(fixture, "SELECT CONCAT(version, ':', type) FROM flyway_schema_history ORDER BY installed_rank"))
-				.containsExactly("1:SQL", "2:SQL", "3:SQL");
+				.containsExactly("1:SQL", "2:SQL", "3:SQL", "4:SQL");
 		assertThat(query(fixture, "SELECT index_name FROM information_schema.statistics WHERE table_schema=DATABASE() "
 				+ "AND column_name='status' AND table_name='reservation_outbox_events' ORDER BY index_name"))
-				.containsExactly("idx_reservation_outbox_status_created");
+				.containsExactly("idx_outbox_pending_aggregate", "idx_outbox_pending_poll", "idx_reservation_outbox_status_created");
 		integrityFailure(fixture, "INSERT INTO members(email,password,role) VALUES ('','hash','USER')", 3819);
 		integrityFailure(fixture, "INSERT INTO room_daily_prices(nightly_price,stay_date,room_id) VALUES (1,'2030-01-01',999)", 1452);
 		seed(fixture);
@@ -55,7 +55,7 @@ class SchemaMigrationMySqlTest {
 	}
 
 	@Test
-	void adoptsARecognizedLegacyFixtureAndPreservesDurableRowsThroughV3() throws Exception {
+	void adoptsARecognizedLegacyFixtureAndPreservesDurableRowsThroughV4() throws Exception {
 		var fixture = fixture();
 		unmanaged(fixture, "1");
 		seed(fixture);
@@ -65,13 +65,32 @@ class SchemaMigrationMySqlTest {
 		assertThatThrownBy(() -> migration.run("migrate")).hasMessageContaining("explicit baseline-1");
 		assertThatThrownBy(() -> migration.run("baseline-2")).hasMessageContaining("exact unmanaged");
 		assertThat(migration.run("baseline-1")).isEqualTo("MANAGED_V1");
-		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V3");
+		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V4");
 		assertThat(query(fixture, "SELECT CONCAT(version, ':', type) FROM flyway_schema_history ORDER BY installed_rank"))
-				.containsExactly("1:BASELINE", "2:SQL", "3:SQL");
+				.containsExactly("1:BASELINE", "2:SQL", "3:SQL", "4:SQL");
 		assertThat(query(fixture, "SELECT IF(metadata_description IS NULL AND metadata_bed_configuration IS NULL "
 				+ "AND metadata_view IS NULL AND metadata_area_square_meters IS NULL, 'absent', 'invented') FROM rooms"))
 				.containsExactly("absent");
 		assertThat(durableRows(fixture)).isEqualTo(before);
+	}
+
+	@Test
+	void upgradesV3WithoutRewritingPendingOrPublishedOutboxHistory() throws Exception {
+		var fixture = fixture();
+		direct(fixture).target("3").load().migrate();
+		seed(fixture);
+		sql(fixture, """
+				INSERT INTO reservation_outbox_events(event_version,publish_attempts,aggregate_id,created_at,event_id,aggregate_type,
+				  event_type,payload,status,last_attempt_at,last_error)
+				VALUES(1,4,1,'2029-12-29','fixture-pending','RESERVATION','RESERVATION_CHANGED','{}','PENDING','2029-12-30','fixture-error')
+				""");
+		var before = durableRows(fixture);
+		var migration = new SchemaMigration(fixture);
+		assertThat(migration.run("inspect")).isEqualTo("MANAGED_V3");
+		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V4");
+		assertThat(durableRows(fixture)).isEqualTo(before);
+		assertThat(query(fixture, "SELECT CAST(poll_order_at AS DATE) FROM reservation_outbox_events ORDER BY id"))
+				.containsExactly("2029-12-28", "2029-12-30");
 	}
 
 	@Test
@@ -84,12 +103,12 @@ class SchemaMigrationMySqlTest {
 		assertThat(migration.run("inspect")).isEqualTo("UNMANAGED_V2");
 		var before = durableRows(fixture);
 		assertThat(migration.run("baseline-2")).isEqualTo("MANAGED_V2");
-		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V3");
+		assertThat(migration.run("migrate")).isEqualTo("MANAGED_V4");
 		assertThat(durableRows(fixture)).isEqualTo(before);
 		assertThat(query(fixture, "SELECT CONCAT(metadata_view, ':', metadata_area_square_meters) FROM rooms"))
 				.containsExactly("Garden:13.25");
 		assertThat(query(fixture, "SELECT CONCAT(version, ':', type) FROM flyway_schema_history ORDER BY installed_rank"))
-				.containsExactly("2:BASELINE", "3:SQL");
+				.containsExactly("2:BASELINE", "3:SQL", "4:SQL");
 		assertThat(query(fixture, "SELECT COUNT(*) FROM reservation_creation_claims")).containsExactly("0");
 	}
 
@@ -106,7 +125,8 @@ class SchemaMigrationMySqlTest {
 		var partial = fixture();
 		unmanaged(partial, "1");
 		sql(partial, "ALTER TABLE rooms ADD COLUMN metadata_view varchar(100)");
-		assertThatThrownBy(() -> new SchemaMigration(partial).run("migrate")).hasMessageContaining("changed tables=[rooms]");
+		assertThatThrownBy(() -> new SchemaMigration(partial).run("migrate"))
+				.hasMessageContaining("changed tables=[reservation_outbox_events, rooms]");
 		assertNoHistory(partial);
 	}
 
@@ -126,7 +146,7 @@ class SchemaMigrationMySqlTest {
 		direct(fixture).load().migrate();
 		sql(fixture, "UPDATE flyway_schema_history SET checksum=1 WHERE version='1'");
 		assertThatThrownBy(() -> new SchemaMigration(fixture).run("migrate")).hasMessageContaining("Flyway validation failed");
-		assertThat(query(fixture, "SELECT COUNT(*) FROM flyway_schema_history")).containsExactly("3");
+		assertThat(query(fixture, "SELECT COUNT(*) FROM flyway_schema_history")).containsExactly("4");
 	}
 
 	@Test
@@ -156,7 +176,7 @@ class SchemaMigrationMySqlTest {
 		assertThat(query(failed, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() "
 				+ "AND table_name='rooms' AND column_name='metadata_view'")).containsExactly("1");
 		assertThatThrownBy(() -> new SchemaMigration(failed).run("migrate")).hasMessageContaining("Failed Flyway history row");
-		assertThat(new SchemaMigration(cleanRestore).run("migrate")).isEqualTo("MANAGED_V3");
+		assertThat(new SchemaMigration(cleanRestore).run("migrate")).isEqualTo("MANAGED_V4");
 		assertThat(durableRows(cleanRestore)).isEqualTo(expected);
 	}
 
@@ -216,10 +236,16 @@ class SchemaMigrationMySqlTest {
 	private static List<String> durableRows(SchemaMigration.Settings fixture) throws SQLException {
 		var result = new ArrayList<String>();
 		for (String table : List.of("reservations", "reservation_nights", "reservation_cancellation_fee_snapshots",
-				"room_daily_prices", "room_inventories", "reservation_outbox_events", "processed_reservation_events",
+				"room_daily_prices", "room_inventories", "processed_reservation_events",
 				"catalog_media", "media_file_cleanup")) {
 			result.addAll(query(fixture, "SELECT * FROM " + table + " ORDER BY 1"));
 		}
+		// Compare every persisted Outbox field, but not V4's derived virtual index column.
+		result.addAll(query(fixture, """
+				SELECT id, event_id, aggregate_type, aggregate_id, event_type, event_version, payload,
+				       status, created_at, published_at, publish_attempts, last_attempt_at, last_error
+				FROM reservation_outbox_events ORDER BY id
+				"""));
 		result.addAll(query(fixture, "SELECT id, accommodation_id, nightly_price FROM rooms ORDER BY id"));
 		return result;
 	}

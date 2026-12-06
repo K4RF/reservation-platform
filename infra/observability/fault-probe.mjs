@@ -14,8 +14,10 @@ export async function faultProbe(password, fault) {
       mysqlConnections: meter("reservation_mysql_connections_current"),
     } : fault === "kafka" ? {
       pending: meter("reservation_outbox_pending"),
+      blocked: meter("reservation_outbox_blocked"),
       oldest: meter("reservation_outbox_oldest_age_seconds"),
       publishFailures: sum("reservation_outbox_publication_total", 'outcome="error"'),
+      invalidHeads: sum("reservation_outbox_head_failure_total", 'outcome="invalid_contract"'),
       lastLag: meter("reservation_consumer_lag_last_success_timestamp_seconds"),
     } : {
       cacheErrors: sum("reservation_cache_lookup_total", 'outcome="error"'),

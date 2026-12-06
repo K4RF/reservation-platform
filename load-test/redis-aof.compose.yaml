@@ -1,0 +1,10 @@
+# Only the manifest runner may enable this opt-in synthetic persistence comparison.
+services:
+  redis:
+    command: ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec"]
+    tmpfs: !reset []
+    volumes: [redis-data:/data]
+volumes:
+  redis-data:
+    labels:
+      reservation.load.run: ${LOAD_ID:?run ID required}

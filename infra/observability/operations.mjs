@@ -35,6 +35,7 @@ const successes = 'outcome=~"hit|miss"';
 const cacheSamples = counter("reservation_cache_lookup_total", "cache", successes);
 export const hitRatio = ratio(`(${counter("reservation_cache_lookup_total", "cache", hits)} or (${cacheSamples} * 0))`, cacheSamples);
 const pending = shared("reservation_outbox_pending");
+const blocked = shared("reservation_outbox_blocked");
 const lag = shared("reservation_consumer_committed_lag", "partition");
 const oldest = shared("reservation_outbox_oldest_age_seconds");
 const poolRatio = ratio(gauge("hikaricp_connections_active"),
@@ -83,12 +84,14 @@ export const sections = [
       q(counter("reservation_creation_commit_total"), "DB commit"), q(counter("reservation_creation_result_total", "outcome"), "{{outcome}}")),
   ]],
   ["Kafka and Transactional Outbox", [
-    panel("Outbox pending now", count, "Shared DB snapshot (max across reporters, not sum). Above collector cap, stale or disabled = N/A. Cumulative event history is not backlog.", q(pending, "pending")),
+    panel("Outbox pending now", count, "Shared DB snapshot (max across reporters, not sum). Blocked rows have an earlier pending event of their aggregate. Above collector cap, stale or disabled = N/A.",
+      q(pending, "pending"), q(blocked, "waiting for predecessor")),
     panel("Oldest pending and collector freshness", seconds, "Real zero for a known empty backlog. Missing/NaN is not zero. Kafka freshness does not imply a committed offset on every partition.",
       q(oldest, "oldest pending"), q(outboxAge, "Outbox collector age"), q(kafkaAge, "lag collector age")),
     panel("Committed consumer lag", count, "End minus committed next offset per partition (max across reporters). Uncommitted partition = N/A. Zero lag does not prove ordering or prove every partition is observed.", q(lag, "partition {{partition}}")),
     panel("Publication and consumption outcomes", count, "5m. ACK belongs to producer, PUBLISHED to Outbox and processed to ledger transaction. These are not a reservation counter.",
-      q(counter("reservation_outbox_send_seconds_count", "outcome"), "send {{outcome}}"), q(counter("reservation_outbox_published_rows_total", "outcome"), "Outbox {{outcome}}"), q(counter("reservation_consumer_ledger_total"), "ledger commits"), q(counter("reservation_consumer_processing_seconds_count", "outcome"), "consumer {{outcome}}")),
+      q(counter("reservation_outbox_send_seconds_count", "outcome"), "send {{outcome}}"), q(counter("reservation_outbox_head_failure_total", "outcome"), "head {{outcome}}"),
+      q(counter("reservation_outbox_published_rows_total", "outcome"), "Outbox {{outcome}}"), q(counter("reservation_consumer_ledger_total"), "ledger commits"), q(counter("reservation_consumer_processing_seconds_count", "outcome"), "consumer {{outcome}}")),
     panel("Publication and processing delays", seconds, "5m means. Record-to-ACK and event age are wall-clock observations; send/processing elapsed are execution timers.",
       ...[["outbox_record_to_ack", "record → ACK"], ["outbox_poll", "poll"], ["consumer_processing", "processing"], ["consumer_event_age", "event age"]]
         .map(([name, legend]) => q(mean("reservation_" + name + "_seconds"), legend))),

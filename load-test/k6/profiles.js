@@ -25,8 +25,9 @@ export function plan(profile, cache, roomMode, catalogSize) {
     ] };
   }
   if (["lifecycle-write", "lifecycle-history", "lifecycle-race", "lifecycle-broker-down"].includes(profile)) {
-    if (catalogSize !== undefined || cache !== "off" || roomMode !== "distributed")
-      throw new Error("Lifecycle profiles require the fixed fixture, cache=off and distributed mode");
+    if (catalogSize !== undefined || (cache !== "off" && !(profile === "lifecycle-broker-down" && cache === "warm")) ||
+        roomMode !== "distributed")
+      throw new Error("Lifecycle profiles require the fixed fixture and distributed mode; only broker recovery allows warm cache");
     const lifecycle = profile.slice(10);
     if (lifecycle === "broker-down") return { lifecycle, stages: [
       { name: "burst", iterations: 1, seconds: 15, at: 0, vus: 1 },

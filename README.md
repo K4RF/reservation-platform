@@ -99,7 +99,7 @@ Kafka 이벤트 처리를 단계적으로 적용했습니다. 프론트엔드에
 - 숙소·객실 **단건 응답만** Redis에 캐시합니다. 가용성·가격·재고·예약 조회는 캐시하지 않습니다.
 - Media는 목록 대표 1장/상세 최대20장을 페이지 단위로 조회합니다. 기존 행은 사진을 추측하지 않고 null/빈 배열을 반환합니다.
 - 예약 생성·변경·취소와 Outbox 이벤트를 같은 DB 트랜잭션에 저장합니다.
-- Outbox Publisher가 Kafka 발행을 처리하고, Consumer는 이벤트 ID로 중복을 방지합니다.
+- Outbox Publisher는 [예약별 첫 미발행 이벤트](docs/adr/009-outbox-aggregate-ordering.md)의 ACK와 DB 커밋을 확인한 뒤 다음 이벤트를 발행합니다. Consumer는 이벤트 ID로 중복을 방지합니다.
 - Consumer 실패에는 제한 재시도와 DLT 격리를 적용합니다. 현재 후처리는 Audit Log Stub입니다.
 
 예약 이벤트의 발행은 at-least-once입니다. Consumer 멱등성의 트랜잭션 범위와
@@ -356,6 +356,7 @@ f0.6.0의 이슈별 증거, 최종 사용자 검수 절차와 다음 성능 테�
 - [MySQL·Hikari 지표와 검색/가용성 병목 진단 (#360)](docs/observability/mysql-hikari.md)
 - [Redis 상세 캐시와 예약 생성의 락·커밋 지표 (#361)](docs/observability/cache-lock-metrics.md)
 - [Kafka ACK·Outbox 커밋·Consumer 원장·offset lag 구분 (#362)](docs/observability/kafka-outbox.md)
+- [Redis·Kafka 영속성 정책과 장애 복구 (#381)](docs/observability/data-recovery.md)
 - [공통 API 오류](docs/api/error-response.md)
 
 ### 검증과 비교

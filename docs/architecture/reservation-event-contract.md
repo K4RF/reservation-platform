@@ -61,8 +61,9 @@ Broker 수와 가용성 요구에 맞춰 Replication Factor를 별도로 정해�
   처리하므로 동일 Reservation Key의 순서를 깨지 않으면서 다른 Partition은 병렬 처리합니다.
 - Producer는 `acks=all`과 idempotence를 사용합니다. 전송 재시도와 Outbox의 at-least-once
   재발행은 같은 `eventId`를 다시 전달할 수 있지만, Consumer의 영속 Event-ID 멱등성이
-  중복 부수 효과를 막습니다. Outbox Publisher는 `createdAt`, `id` 순으로 PENDING 배치를
-  조회해 발행합니다.
+  중복 부수 효과를 막습니다. #380부터 Publisher는 예약별 가장 낮은 PENDING Outbox ID만
+  발행할 수 있습니다. ACK 후 DB 커밋이 보이기 전에는 같은 예약의 후속을 발행하지 않습니다.
+  보장 대상은 최초 전달이며 중복 사본의 후행 도착은 허용합니다.
 
 Partition 수를 실행 중인 Topic에 늘리면 Key-to-Partition mapping이 바뀔 수 있습니다. 따라서
 동일 Reservation의 이전 Event와 이후 Event가 다른 Partition에 배치될 수 있으므로, 활성
@@ -228,15 +229,15 @@ Event Schema 호환성과 부수 효과 상태를 확인한 뒤 원본 Key·Payl
 
 `reservation_outbox_events`는 Event ID, Aggregate Type/ID, Event Type, Schema Version,
 전체 JSON Payload, 생성 시각, 발행 상태와 시도 정보를 저장합니다. Event ID는 UNIQUE로
-관리하고 `status, created_at, id` 인덱스로 미발행 배치를 조회합니다. Aggregate 행이
+관리하고 V4에서 집계별 선행 검사 인덱스와 poll 순서용 가상 컬럼 인덱스를 추가합니다. Aggregate 행이
 삭제되더라도 발행 Snapshot을 유지할 수 있도록 Reservation FK는 두지 않습니다.
 
-한 Publisher Transaction은 `PESSIMISTIC_WRITE`로 제한된 `PENDING` 배치를 잠그고 Kafka
-발행과 상태 변경을 처리합니다. 이 방식은 같은 행을 여러 Application Instance가 동시에
-선택하는 것을 막습니다. 다만 Kafka Acknowledgement 이후 `PUBLISHED` DB Commit 전에
+예약 변경·취소는 소유 예약 행을 잠근 상태에서 Outbox를 기록하므로 같은 예약에서는
+커밋 순서와 ID 오름차순이 일치합니다. Publisher는 후보를 일관 읽기로 정한 뒤
+`FOR UPDATE SKIP LOCKED`로 선두 행만 잠급니다. 다만 Kafka Acknowledgement 이후 `PUBLISHED` DB Commit 전에
 Process가 종료되거나, Client Timeout 뒤 실제 전송이 완료되면 같은 Event가 재발행될 수
 있습니다. Consumer는 이 At-least-once 경계에서 재전달된 같은 `eventId`를 영속 처리
-이력으로 Skip합니다.
+이력으로 Skip합니다. 자세한 전환·poison 대응은 [ADR 009](../adr/009-outbox-aggregate-ordering.md)를 참고하세요.
 
 기본 Polling 간격은 1초, 배치는 50개, Kafka 대기 제한은 5초이며 환경변수로 조정할 수
 있습니다. `PUBLISHED` 행은 현재 자동 삭제하지 않습니다. 운영 검증과 장애 추적에 필요한
@@ -247,7 +248,7 @@ Process가 종료되거나, Client Timeout 뒤 실제 전송이 완료되면 같
 
 `ReservationLifecycleEventIntegrationTest`는 실제 `ReservationService`의 생성·일정 변경·취소를
 각각 Commit한 뒤, 동일 예약의 세 `PENDING` Outbox Snapshot, Event ID·Type·Version·Payload,
-최종 예약/재고 상태를 확인합니다. 이어 수동 Publisher Poll 한 번으로 Embedded Kafka에
+최종 예약/재고 상태를 확인합니다. 이어 예약별 선두를 수동 Publisher Poll 세 번으로 Embedded Kafka에
 발행하고, 같은 Key를 소비한 세 Handler 호출 순서와 영속 처리 이력 3건을 검증합니다.
 이 테스트에서는 예약 생성 분산 Lock 진입점 대신 Transaction Service를 직접 호출합니다.
 Lock/Retry의 동시성 정합성은 v0.2.0 테스트가 별도로 담당합니다.

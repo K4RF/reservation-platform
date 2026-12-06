@@ -85,12 +85,13 @@ export function operationalEvidence(rows) {
   const wait = ["acquired", "timeout", "interrupted", "redis_failure", "failure"];
   const hold = ["released", "ownership_lost", "redis_failure", "failure"];
   const definitions = {
-    reservation_outbox_pending: {}, reservation_outbox_oldest_age_seconds: {},
+    reservation_outbox_pending: {}, reservation_outbox_blocked: {}, reservation_outbox_oldest_age_seconds: {},
     reservation_outbox_last_success_timestamp_seconds: {}, reservation_consumer_lag_last_success_timestamp_seconds: {},
     reservation_consumer_committed_lag: { partition: Array.from({ length: 16 }, (_, i) => String(i)) },
     reservation_outbox_poll_seconds_count: { outcome: ["commit", "rollback", "unknown"] },
     reservation_outbox_batch_rows_count: {}, reservation_outbox_batch_rows_sum: {},
     reservation_outbox_publication_total: { outcome: ["attempt", "error"] },
+    reservation_outbox_head_failure_total: { outcome: ["invalid_contract", "ack_timeout", "interrupted", "send_error"] },
     reservation_outbox_published_rows_total: { outcome: ["commit", "rollback", "unknown"] },
     reservation_outbox_send_seconds_count: { outcome: ["ack", "error"] },
     reservation_outbox_record_to_ack_seconds_count: {}, reservation_consumer_event_age_seconds_count: {},
