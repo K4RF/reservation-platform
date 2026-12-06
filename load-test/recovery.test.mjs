@@ -2,7 +2,7 @@ import { deepEqual, equal, throws } from "node:assert/strict";
 import { test } from "node:test";
 import { argumentsFor, checkResource, OWNED, projectOf, SERVICES, servicesFor, volumesFor } from "./config.mjs";
 import { verifyRetainedKafka } from "./lifecycle-kafka.mjs";
-import { compareLastUnit, compareTtls } from "./redis-recovery.mjs";
+import { compareLastUnit, compareTtls, roomLockKey } from "./redis-recovery.mjs";
 
 test("recovery variants are opt-in, monitored, and use two scoped backends", () => {
   const stay = new Date(Date.now() + 35 * 86400000).toISOString().slice(0, 10);
@@ -35,6 +35,8 @@ test("AOF requires Redis's own local named volume and rejects wrong mounts or po
 });
 
 test("recovery requires wall-clock TTL to decrease, never reset or resurrect expired data", () => {
+  equal(roomLockKey(7), "reservation:lock:room:{7}");
+  throws(() => roomLockKey("7"));
   const before = { cacheAccommodation: 50000, cacheRoom: 50000, refresh: 100000, lock: 25000, expired: 300 };
   const after = { cacheAccommodation: 40000, cacheRoom: 40000, refresh: 90000, lock: 15000, expired: -2 };
   compareTtls("aof", before, after);

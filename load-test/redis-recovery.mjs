@@ -9,6 +9,12 @@ const leaseMs = 30_000;
 const writeLease = "if redis.call('exists',KEYS[1])~=0 then return 0 end " +
   "redis.call('hset',KEYS[1],ARGV[1],1); return redis.call('pexpire',KEYS[1],ARGV[2])";
 
+// Match RedisReservationCreationLock.keyFor, including its literal Redis hash tag.
+export function roomLockKey(roomId) {
+  if (!Number.isSafeInteger(roomId) || roomId < 1) throw new Error("Invalid fixture room");
+  return "reservation:lock:room:{" + roomId + "}";
+}
+
 export function compareTtls(policy, before, after) {
   for (const name of ["cacheAccommodation", "cacheRoom", "refresh", "lock"]) {
     if (!(before[name] > 0) || (policy === "aof" ? !(after[name] > 0 && after[name] < before[name]) : after[name] !== -2))
@@ -48,7 +54,10 @@ export async function verifyRedisRecovery(run, m, drain, report) {
   };
   const redis = (...args) => run.compose(["exec", "-T", "redis", "redis-cli", "--raw", ...args],
     { label: "Owned Redis metadata only", timeout: 5000 });
-  const http = phase => JSON.parse(run.fixture("recovery-http", phase, m.recovery));
+  const http = phase => {
+    re.phase = phase;
+    return JSON.parse(run.fixture("recovery-http", phase, m.recovery));
+  };
   const signals = () => run.faultSignals("redis");
   try {
     run.resources(true);
@@ -58,7 +67,7 @@ export async function verifyRedisRecovery(run, m, drain, report) {
     const before = snapshot(), db = JSON.parse(run.sql(counters));
     const keys = { cacheAccommodation: "reservation:cache:v2:accommodation-detail::" + room.parent,
       cacheRoom: "reservation:cache:v3:room-detail::" + room.id, refresh: "refresh:" + first.fixture.accounts[0].memberId,
-      lock: "reservation:lock:room:" + room.id, expired: "fixture:expiry:" + m.id };
+      lock: roomLockKey(room.id), expired: "fixture:expiry:" + m.id };
     if (!Number.isSafeInteger(room.parent) || room.parent < 1) throw new Error("Invalid fixture accommodation");
     const ttl = (...names) => Object.fromEntries(names.map(name => [name, Number(redis("pttl", keys[name]))]));
     const readTtls = () => ttl(...Object.keys(keys));
@@ -127,6 +136,7 @@ export async function verifyRedisRecovery(run, m, drain, report) {
         events[0].status !== "PUBLISHED" || !events[0].processedAt || !same(offsets.dlt, brokerOffsets(run).dlt))
       throw new Error("Last unit did not produce one processed CREATED without DLT");
     re.lastUnit = { reservationId, inventoryVersionDelta: 1, lag: settled.lag, outbox: 1, processed: 1 };
+    re.phase = "complete";
     re.verified = true;
   } finally {
     report("redis-recovery.json", re);
