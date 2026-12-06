@@ -188,7 +188,7 @@ class MediaManagementIntegrationTest {
 		String key = UUID.randomUUID() + ".png";
 		reservations.reserve(key);
 		storage.write(key, png()); // Simulate process death before the Media transaction commits.
-		doThrow(new IOException("injected deletion failure")).when(storage).delete(key);
+		doThrow(new java.nio.file.NoSuchFileException("simulated unavailable storage root")).when(storage).delete(key);
 		cleanup.processDue();
 		assertThat(tasks.findById(key).orElseThrow().getAttempts()).isEqualTo(1);
 		assertThat(Files.exists(ROOT.resolve(key))).isTrue();

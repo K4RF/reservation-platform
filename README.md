@@ -357,6 +357,7 @@ f0.6.0의 이슈별 증거, 최종 사용자 검수 절차와 다음 성능 테�
 - [Redis 상세 캐시와 예약 생성의 락·커밋 지표 (#361)](docs/observability/cache-lock-metrics.md)
 - [Kafka ACK·Outbox 커밋·Consumer 원장·offset lag 구분 (#362)](docs/observability/kafka-outbox.md)
 - [Redis·Kafka 영속성 정책과 장애 복구 (#381)](docs/observability/data-recovery.md)
+- [Media 운영 볼륨과 체크섬 기반 이전·검증 (#382)](docs/architecture/media-storage-persistence.md)
 - [공통 API 오류](docs/api/error-response.md)
 
 ### 검증과 비교

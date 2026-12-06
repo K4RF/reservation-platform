@@ -103,6 +103,7 @@ DB/파일을 하나의 원자적 트랜잭션으로 만든 것이 아니라 dura
 | `MEDIA_CLEANUP_INTERVAL` | `1m` | 시작 지연 및 fixed delay poll 간격 |
 
 앱 root의 파일과 DB(특히 catalog_media + media_file_cleanup)를 **함께 영속/백업/복구**한다.
+단일 Backend 운영 볼륨과 SHA-256 검증을 포함한 이전·복원 순서는 [#382 Runbook](media-storage-persistence.md)을 따른다.
 공유 DB를 쓰는 여러 인스턴스는 같은 Media 디스크를 공유해야 한다. 파일 없는 인스턴스에서 cleaner를 켜면 안 된다.
 파일/DB 시점이 어긋난 복구 직후에는 cleaner를 끄고 참조/intent를 검토한다.
 로그의 정리 실패가 반복되면 root mount·권한·남은 공간을 확인하고 next_attempt_at/attempts/last_failure를 점검한다.
