@@ -31,7 +31,7 @@ Spring/드라이버 저수준 속성 재정의는 배포 계약으로 사용하�
 | Kafka (기본 켜짐) | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_KEYSTORE_LOCATION`, `KAFKA_KEYSTORE_PASSWORD` | DNS와 포트를 쉼표로 구분한다. SSL/mTLS와 호스트명 검증을 사용한다. 클라이언트 키·체인 PKCS12를 읽기 전용 경로에 마운트하고 `file:/run/tls/reservation-kafka.p12`처럼 지정한다. PKCS12 저장소와 키는 같은 비밀번호를 사용한다. |
 | OAuth2 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH2_FRONTEND_BASE_URL`, `OAUTH2_API_ORIGIN` | 프런트엔드와 API 공개 HTTPS origin을 지정한다. API origin은 끝 슬래시 없이 입력한다. Google에 등록할 callback과 세션·CORS 정책은 [운영 API 보안](production-api-security.md)을 따른다. |
 | JWT | `JWT_SECRET`, 선택 `JWT_ISSUER`, `JWT_ACCESS_TOKEN_EXPIRATION`, `JWT_REFRESH_TOKEN_EXPIRATION` | HS256, 최소 **32 랜덤 바이트를 표준 Base64**로 인코딩한다(Base64URL 아님). 공통 기본값은 Access 30분, Refresh 14일이다. Refresh는 Access보다 길어야 한다. |
-| Media | `MEDIA_STORAGE_ROOT` | 기존 쓰기 가능한 절대경로의 영속 볼륨. `.local/media`는 사용하지 않는다. DB와 같은 시점으로 백업하고, 다중 인스턴스 공유와 복구는 별도 이슈에서 검증한다. |
+| Media | `MEDIA_STORAGE_ROOT` | 기존 쓰기 가능한 절대경로의 영속 볼륨. `.local/media`는 사용하지 않는다. [#382 볼륨·이전 Runbook](media-storage-persistence.md)의 마운트 검증과 DB/파일 짝을 유지하고, 공유 저장소 검증 전에는 단일 Backend로 운영한다. |
 
 DNS는 로컬호스트, IP 리터럴, Compose 단일 서비스 이름, 개발 예시 도메인을 허용하지
 않는다. 방화벽, 서비스 DNS/라우팅과 실제 TLS 인증서 SAN 검증은 인프라 책임이다. MySQL,
