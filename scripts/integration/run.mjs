@@ -29,6 +29,7 @@ const management = process.argv.slice(2).includes("--management");
 const admin = process.argv.slice(2).includes("--admin");
 const recovery = process.argv.slice(2).includes("--recovery");
 const locations = process.argv.slice(2).includes("--locations");
+const mediaRelocation = process.argv.slice(2).includes("--media-relocation");
 const allowedArgs = new Set([
   "--hold",
   "--auth",
@@ -37,6 +38,7 @@ const allowedArgs = new Set([
   "--admin",
   "--recovery",
   "--locations",
+  "--media-relocation",
 ]);
 const allowedEnv =
   /^(path|pathext|systemroot|systemdrive|windir|comspec|home|homedrive|homepath|userprofile|appdata|localappdata|programdata|programfiles(?:\(x86\))?|programw6432|temp|tmp|tmpdir|lang)$/i;
@@ -203,8 +205,10 @@ let passed = false;
 try {
   if (process.argv.slice(2).some((arg) => !allowedArgs.has(arg)))
     throw new Error(
-      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold]",
+      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation",
     );
+  if (mediaRelocation && process.argv.length !== 3)
+    throw new Error("Media relocation must run on its own isolated stack");
   const fixturePassword = process.env.INTEGRATION_FIXTURE_PASSWORD || undefined;
   const passwordBytes = Buffer.byteLength(fixturePassword ?? "");
   if (fixturePassword && (!hold || passwordBytes > 72 || passwordBytes < 12))
@@ -214,10 +218,14 @@ try {
     Number(mysqlPort) < 1024 ||
     Number(mysqlPort) > 65535
   )
-    throw new Error("INTEGRATION_MYSQL_PORT must be a port between 1024 and 65535");
+    throw new Error(
+      "INTEGRATION_MYSQL_PORT must be a port between 1024 and 65535",
+    );
   const ports = [15199, 18099, Number(mysqlPort), 56399, 59399];
   if (new Set(ports).size !== ports.length)
-    throw new Error("INTEGRATION_MYSQL_PORT conflicts with another isolated service");
+    throw new Error(
+      "INTEGRATION_MYSQL_PORT conflicts with another isolated service",
+    );
   const java = spawnSync("java", ["-XshowSettings:properties", "-version"], {
     env: hostEnv,
     encoding: "utf8",
@@ -277,7 +285,7 @@ try {
     ])
   )
     throw new Error("The generated Compose project is not empty");
-  await Promise.all(ports.map(freePort));
+  await Promise.all((mediaRelocation ? ports.slice(1) : ports).map(freePort));
   const local = join(root, ".local");
   mkdirSync(local, { recursive: true });
   if (!inside(root, realpathSync(local)))
@@ -291,108 +299,142 @@ try {
   started = true;
   compose(["up", "-d", "--wait", "--wait-timeout", "150"]);
   console.log("MySQL 8.4, Redis 7.4, Kafka 4.3.1 healthy");
-  const backend = launch(
-    javaExecutable,
-    [
-      "-jar",
-      join(jars, artifacts[0]),
-      "--server.address=127.0.0.1",
-      "--server.port=18099",
-    ],
-    backendCwd,
-    {
-      DB_URL: `jdbc:mysql://127.0.0.1:${mysqlPort}/reservation_integration`,
-      MYSQL_USER: credentials.MYSQL_USER,
-      MYSQL_PASSWORD: credentials.MYSQL_PASSWORD,
-      REDIS_HOST: "127.0.0.1",
-      REDIS_PORT: "56399",
-      KAFKA_BOOTSTRAP_SERVERS: "127.0.0.1:59399",
-      MEDIA_STORAGE_ROOT: join(scratch, "media"),
-      JWT_SECRET: randomBytes(32).toString("base64"),
-      JWT_ISSUER: project,
-      ...(auth ? { JWT_ACCESS_TOKEN_EXPIRATION: "12s" } : {}),
-      GOOGLE_CLIENT_ID: "integration-placeholder",
-      GOOGLE_CLIENT_SECRET: "integration-placeholder",
-      OAUTH2_FRONTEND_BASE_URL: webOrigin,
-    },
-    "backend",
-  );
-  await ready(backend, `${apiOrigin}/v3/api-docs`);
-  const vite = launch(
-    process.execPath,
-    [
-      join(frontend, "node_modules/vite/bin/vite.js"),
-      "--host",
-      "127.0.0.1",
-      "--port",
-      "15199",
-      "--strictPort",
-    ],
-    frontend,
-    {
-      VITE_API_BASE_URL: "/api/v1",
-      API_PROXY_TARGET: apiOrigin,
-      VITE_OAUTH2_BACKEND_URL: apiOrigin,
-    },
-    "vite",
-  );
-  await ready(vite, `${webOrigin}/api/v1/accommodations`);
-  const fixtures = await verifyContract({
-    apiOrigin,
-    webOrigin,
-    sql,
-    fixturePassword,
-    booking,
-    management,
-    locations,
-    adminVerification: admin
-      ? { mediaFiles: () => readdirSync(join(scratch, "media")).sort() }
-      : undefined,
-    recovery: recovery
-      ? {
-          seedLockFault: (roomId) => {
-            if (!Number.isSafeInteger(roomId) || roomId < 1)
-              throw new Error("Expected positive fixture room ID");
-            // Compose targets only this run's Redis. NX and TTL never overwrite a lock.
-            return compose([
-              "exec",
-              "-T",
-              "redis",
-              "redis-cli",
-              "--raw",
-              "SET",
-              `reservation:lock:room:{${roomId}}`,
-              "fixture-wrong-type",
-              "NX",
-              "EX",
-              "30",
-            ]);
-          },
-        }
-      : undefined,
-  });
-  if (auth) {
-    const { verifyAuth } =
-      await import("../../frontend/scripts/auth-integration.mjs");
-    await verifyAuth({ webOrigin, fixtures, seedLoginCode });
-  }
-  if (hold) {
-    console.log(
-      `Browser: ${webOrigin}/   Swagger: ${apiOrigin}/swagger-ui.html`,
+  const backendEnv = {
+    DB_URL: `jdbc:mysql://127.0.0.1:${mysqlPort}/reservation_integration`,
+    MYSQL_USER: credentials.MYSQL_USER,
+    MYSQL_PASSWORD: credentials.MYSQL_PASSWORD,
+    REDIS_HOST: "127.0.0.1",
+    REDIS_PORT: "56399",
+    KAFKA_BOOTSTRAP_SERVERS: "127.0.0.1:59399",
+    JWT_SECRET: randomBytes(32).toString("base64"),
+    JWT_ISSUER: project,
+    ...(auth ? { JWT_ACCESS_TOKEN_EXPIRATION: "12s" } : {}),
+    GOOGLE_CLIENT_ID: "integration-placeholder",
+    GOOGLE_CLIENT_SECRET: "integration-placeholder",
+    OAUTH2_FRONTEND_BASE_URL: webOrigin,
+  };
+  let backendRuns = 0;
+  let currentBackend;
+  const startBackend = async (mediaRoot) => {
+    if (currentBackend)
+      throw new Error(
+        "Stop the current Backend before changing the Media mount",
+      );
+    const name = backendRuns === 0 ? "backend" : `backend-${backendRuns + 1}`;
+    backendRuns++;
+    launch(
+      javaExecutable,
+      [
+        "-jar",
+        join(jars, artifacts[0]),
+        "--server.address=127.0.0.1",
+        "--server.port=18099",
+      ],
+      backendCwd,
+      {
+        ...backendEnv,
+        MEDIA_STORAGE_ROOT: mediaRoot,
+        ...(mediaRelocation && { MEDIA_CLEANUP_SCHEDULING_ENABLED: "false" }),
+      },
+      name,
     );
-    console.log(
-      "Press Enter when finished; only this run's resources will be removed.",
-    );
-    const input = createInterface({
-      input: process.stdin,
-      output: process.stdout,
+    currentBackend = children.at(-1);
+    await ready(currentBackend.child, `${apiOrigin}/v3/api-docs`);
+  };
+  const stopBackend = async () => {
+    if (!currentBackend) throw new Error("No owned Backend process to stop");
+    currentBackend.child.kill();
+    await currentBackend.stopped;
+    currentBackend = undefined;
+    await freePort(18099);
+  };
+  if (mediaRelocation) {
+    const { verifyMediaRelocation } = await import("./media-relocation.mjs");
+    await verifyMediaRelocation({
+      apiOrigin,
+      sql,
+      scratch,
+      startBackend,
+      stopBackend,
     });
-    try {
-      await input.question("");
-      fixtures.inspectBrowserBooking?.();
-      fixtures.inspectBrowserManagement?.();
-    } finally {
-      input.close();
+  } else {
+    await startBackend(join(scratch, "media"));
+    const vite = launch(
+      process.execPath,
+      [
+        join(frontend, "node_modules/vite/bin/vite.js"),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "15199",
+        "--strictPort",
+      ],
+      frontend,
+      {
+        VITE_API_BASE_URL: "/api/v1",
+        API_PROXY_TARGET: apiOrigin,
+        VITE_OAUTH2_BACKEND_URL: apiOrigin,
+      },
+      "vite",
+    );
+    await ready(vite, `${webOrigin}/api/v1/accommodations`);
+    const fixtures = await verifyContract({
+      apiOrigin,
+      webOrigin,
+      sql,
+      fixturePassword,
+      booking,
+      management,
+      locations,
+      adminVerification: admin
+        ? { mediaFiles: () => readdirSync(join(scratch, "media")).sort() }
+        : undefined,
+      recovery: recovery
+        ? {
+            seedLockFault: (roomId) => {
+              if (!Number.isSafeInteger(roomId) || roomId < 1)
+                throw new Error("Expected positive fixture room ID");
+              // Compose targets only this run's Redis. NX and TTL never overwrite a lock.
+              return compose([
+                "exec",
+                "-T",
+                "redis",
+                "redis-cli",
+                "--raw",
+                "SET",
+                `reservation:lock:room:{${roomId}}`,
+                "fixture-wrong-type",
+                "NX",
+                "EX",
+                "30",
+              ]);
+            },
+          }
+        : undefined,
+    });
+    if (auth) {
+      const { verifyAuth } =
+        await import("../../frontend/scripts/auth-integration.mjs");
+      await verifyAuth({ webOrigin, fixtures, seedLoginCode });
+    }
+    if (hold) {
+      console.log(
+        `Browser: ${webOrigin}/   Swagger: ${apiOrigin}/swagger-ui.html`,
+      );
+      console.log(
+        "Press Enter when finished; only this run's resources will be removed.",
+      );
+      const input = createInterface({
+        input: process.stdin,
+        output: process.stdout,
+      });
+      try {
+        await input.question("");
+        fixtures.inspectBrowserBooking?.();
+        fixtures.inspectBrowserManagement?.();
+      } finally {
+        input.close();
+      }
     }
   }
   passed = true;
@@ -418,24 +460,35 @@ try {
         !/^integration-[A-Za-z0-9]+$/.test(basename(resolved))
       )
         throw new Error("Refusing to delete an unexpected scratch path");
-      const mediaRoot = join(resolved, "media");
-      if (realpathSync(mediaRoot) !== mediaRoot)
-        throw new Error("Refusing to clean an unexpected Media directory");
-      const files = readdirSync(mediaRoot, { withFileTypes: true });
-      if (
-        files.some(
-          (entry) =>
-            !entry.isFile() ||
-            !/^[a-f0-9-]{36}\.(png|jpg|jpeg|webp)$/.test(entry.name),
+      for (const name of mediaRelocation
+        ? ["media", "media-target", "media-hold"]
+        : ["media"]) {
+        const mediaRoot = join(resolved, name);
+        if (realpathSync(mediaRoot) !== mediaRoot)
+          throw new Error("Refusing to clean an unexpected Media directory");
+        const files = readdirSync(mediaRoot, { withFileTypes: true });
+        if (
+          files.some(
+            (entry) =>
+              !entry.isFile() ||
+              !/^[a-f0-9-]{36}\.(png|jpg|jpeg|webp)$/.test(entry.name),
+          )
         )
-      )
-        throw new Error(
-          "Unexpected Media contents; inspect the isolated scratch path",
-        );
-      for (const file of files) unlinkSync(join(mediaRoot, file.name));
-      await removeDirectory(mediaRoot);
+          throw new Error(
+            "Unexpected Media contents; inspect the isolated scratch path",
+          );
+        for (const file of files) unlinkSync(join(mediaRoot, file.name));
+        await removeDirectory(mediaRoot);
+      }
       await removeDirectory(join(resolved, "backend"));
-      for (const name of ["backend.log", "vite.log"])
+      for (const name of mediaRelocation
+        ? [
+            "backend.log",
+            "backend-2.log",
+            "backend-3.log",
+            "media-manifest.json",
+          ]
+        : ["backend.log", "vite.log"])
         unlinkSync(join(resolved, name));
       await removeDirectory(resolved);
       console.log(

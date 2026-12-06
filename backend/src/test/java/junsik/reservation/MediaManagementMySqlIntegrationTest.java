@@ -225,6 +225,30 @@ class MediaManagementMySqlIntegrationTest extends MySqlRedisIntegrationTestSuppo
 	}
 
 	@Test
+	void missingReferencedFileKeepsMySqlAlbumAndReappearsAtSameUrlAfterRestore() throws Exception {
+		var owner = accommodations.saveAndFlush(accommodation());
+		String base = "/api/v1/accommodations/" + owner.getId() + "/media";
+		var uploaded = sendUpload("POST", base, etag(send("GET", base, null, null)));
+		var image = body(uploaded, 201).path("images").get(0).path("image");
+		String url = image.path("url").asString();
+		var row = media.findById(image.path("mediaId").longValue()).orElseThrow();
+		Path file = ROOT.resolve(row.getStorageKey());
+		Path saved = ROOT.resolve(UUID.randomUUID() + ".png");
+		var original = sendAs("GET", url, null, null, null);
+		assertThat(original.statusCode()).isEqualTo(200);
+		Files.move(file, saved);
+		try {
+			assertThat(body(sendAs("GET", url, null, null, null), 404).path("code").asString()).isEqualTo("MEDIA_001");
+			var missing = send("GET", base, null, null);
+			assertThat(etag(missing)).isEqualTo(etag(uploaded));
+			assertThat(body(missing, 200)).isEqualTo(body(uploaded, 201));
+		} finally { Files.move(saved, file); }
+		var recovered = sendAs("GET", url, null, null, null);
+		assertThat(recovered.statusCode()).isEqualTo(200);
+		assertThat(recovered.body()).containsExactly(original.body());
+	}
+
+	@Test
 	void concurrentRepresentativeUpdatesWithOneRevisionHaveOneWinner() throws Exception {
 		var owner = accommodations.saveAndFlush(accommodation());
 		for (int i = 0; i < 3; i++) {
