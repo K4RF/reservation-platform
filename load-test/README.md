@@ -182,3 +182,10 @@ Hikari 대기 피크, 인프라 포화는 확인할 수 없다. 두 사후 Hikar
 개발 컨테이너/볼륨의 5개 리소스 식별은 전후에 같았다(DB 내용 전체의 비교는 아님).
 두 성공 스택은 자신이 만든 컨테이너/볼륨만 정리했다. 원시 metric에서 URL 태그·토큰/이메일
 표본을 남기지 않았음을 확인했으며, PR에는 요약만 기록한다.
+
+## Redis·Kafka 영속성 비교 (#381)
+
+두 Backend 및 동일 Kafka 볼륨을 재시작하는 검증은
+[Redis·Kafka 재시작 검증](../docs/testing/redis-kafka-recovery.md)을 참고한다.
+`lifecycle-broker-down --cache=warm --monitoring=on --recovery=volatile|aof`에서만 동작하며,
+`aof`는 실행 소유 named volume을 사용한다. 개발·운영 Redis 설정에는 영향이 없다.
