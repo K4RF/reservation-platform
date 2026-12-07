@@ -51,11 +51,15 @@ function checkRecovery(profile, cache, monitoring, value) {
   if (profile === "lifecycle-broker-down" && cache === "warm" && value === undefined)
     throw new Error("Broker outage with warm cache is reserved for the recovery comparison");
 }
+function checkRequestKey(profile, value) {
+  if (value !== undefined && (profile !== "lifecycle-write" || value !== "on"))
+    throw new Error("Synthetic request keys require lifecycle-write and --request-key=on");
+}
 export function argumentsFor([action, ...args]) {
   if (!["prepare", "run", "stop", "reset", "cleanup", "monitor-check", "dashboard-check", "alerts-check", "fault-check"].includes(action))
     throw new Error("See load-test/README.md for supported commands");
   const supported = action === "prepare" ?
-    ["confirm", "seed", "stay", "profile", "cache", "room", "catalog-size", "outbox-poll", "monitoring", "http-metrics", "recovery"] :
+    ["confirm", "seed", "stay", "profile", "cache", "room", "catalog-size", "outbox-poll", "monitoring", "http-metrics", "recovery", "request-key"] :
     action === "fault-check" ? ["confirm", "fault"] : ["confirm"];
   const id = action === "prepare" ? null : validateId(args.shift());
   const values = {};
@@ -84,7 +88,9 @@ export function argumentsFor([action, ...args]) {
   checkHttpMetrics(profile, monitoring, httpMetrics);
   const recovery = values.recovery;
   checkRecovery(profile, cache, monitoring, recovery);
-  return { action, seed: Number(seed), stay, profile, cache, room, catalogSize, outboxPoll, monitoring, httpMetrics, recovery,
+  const requestKey = values["request-key"];
+  checkRequestKey(profile, requestKey);
+  return { action, seed: Number(seed), stay, profile, cache, room, catalogSize, outboxPoll, monitoring, httpMetrics, recovery, requestKey,
     workload: plan(profile, cache, room, catalogSize) };
 }
 export function checkManifest(value, id, engine, requireIdentities = true) {
@@ -99,6 +105,7 @@ export function checkManifest(value, id, engine, requireIdentities = true) {
   checkMonitoring(value.profile, value.monitoring);
   checkHttpMetrics(value.profile, value.monitoring, value.httpMetrics);
   checkRecovery(value.profile, value.cache, value.monitoring, value.recovery);
+  checkRequestKey(value.profile, value.requestKey);
   if (requireIdentities && ["prepared", "running", "passed"].includes(value.state) &&
       (!/^sha256:[a-f0-9]{64}$/.test(value.generatorImage) ||
         !/^[a-f0-9]{64}$/.test(value.harnessSha256) ||

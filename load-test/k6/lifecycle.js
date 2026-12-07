@@ -5,14 +5,16 @@ import { request } from "./requests.js";
 import {
   cycleInput, raceInput, matchesLifecycle, matchesPolicy, matchesCancellation,
   changePath, changeBody, createBody, raceFailures, historyMatches,
-  explores, journeyKind,
+  explores, journeyKind, fixtureRequestKey,
 } from "./lifecycle-cases.js";
 
 const p = plan(__ENV.LOAD_PROFILE, __ENV.LOAD_CACHE_MODE, __ENV.LOAD_ROOM_MODE);
 const f = JSON.parse(open("/private/input.json"));
 const history = p.lifecycle === "history" ? JSON.parse(open("/private/history.json")) : null;
+const keyed = __ENV.LOAD_REQUEST_KEY === "on";
 if (!p.lifecycle || !/^[0-9a-f]{24}$/.test(f.runId) || f.runId !== __ENV.LOAD_ID || (history && history.runId !== f.runId))
   throw new Error("Missing verified lifecycle fixture");
+if (__ENV.LOAD_REQUEST_KEY && (!keyed || p.lifecycle !== "write")) throw new Error("Unexpected synthetic request-key mode");
 
 export const options = {
   scenarios: Object.fromEntries(p.stages.map(({ name, at, seconds, vus, rate, iterations }) => [name, {
@@ -36,6 +38,7 @@ function write(a, op, id, body, validate, expectedFailures) {
     op === "create" ? "/reservations" : changePath(id) + (op === "cancel" ? "/cancel" : ""),
     "lifecycle." + op, op === "create" ? 201 : 200, {
       body, owner: f.accounts[a.ownerIndex], validate, expectedFailures,
+      requestKey: keyed && op === "create" ? fixtureRequestKey(f.runId, a.ordinal) : undefined,
       onResult: (result, payload) => remember({ ...key, event: "response", ...result, at: Date.now(),
         ...(op === "cancel" && payload ? { closedAmount: payload.totalAmount, fee: payload.cancellationFeeAmount } : {}) }),
     });

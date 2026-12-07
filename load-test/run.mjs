@@ -34,6 +34,7 @@ import { pollDelta, pollSnapshot } from "./outbox-poll.mjs";
 import { explores, lifecycleReadOnly } from "./k6/lifecycle-cases.js";
 import { verifyFault } from "./fault-verification.mjs";
 import { verifyRedisRecovery } from "./redis-recovery.mjs";
+import { claimRows, verifyRequestClaims } from "./request-key-verification.mjs";
 
 const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const loadDir = join(root, "load-test");
@@ -48,7 +49,8 @@ function harnessHash() {
     "detail-diagnostics.mjs", "k6/detail.js", "k6/detail-cases.js",
     "stay-seed.mjs", "stay-diagnostics.mjs", "k6/stay.js", "k6/stay-cases.js",
     "creation-verification.mjs", "k6/creation.js", "k6/creation-cases.js",
-    "lifecycle-verification.mjs", "lifecycle-kafka.mjs", "k6/lifecycle.js", "k6/lifecycle-cases.js", "outbox-poll.mjs"];
+    "lifecycle-verification.mjs", "lifecycle-kafka.mjs", "k6/lifecycle.js", "k6/lifecycle-cases.js", "outbox-poll.mjs",
+    "request-key-verification.mjs"];
   const sha = createHash("sha256");
   for (const file of files) sha.update(file + "\0" + hash(safeReal(join(loadDir, ...file.split("/")), "file")));
   for (const file of ["compose.yaml", "prometheus.yml", "datasource.yml", "probe.mjs", "http-metrics-probe.mjs",
@@ -416,6 +418,7 @@ function measured(run, m) {
   const result = spawn("docker", ["--context", run.context, ...run.composeArgs, "run",
     "--no-deps", "--pull", "never", "--rm", "--name", m.project + "-k6", "-T",
     "-e", "LOAD_PROFILE=" + m.profile, "-e", "LOAD_CACHE_MODE=" + m.cache, "-e", "LOAD_ROOM_MODE=" + m.room,
+    ...(m.requestKey ? ["-e", "LOAD_REQUEST_KEY=" + m.requestKey] : []),
     ...(m.workload.catalog || m.workload.stayRead ? ["-e", "LOAD_CATALOG_SIZE=" + m.catalogSize] : []),
     "k6", ...(ledger ? ["--log-format=raw"] : []), "run", "--quiet", "--out", "json=/results/raw.jsonl",
     ...(ledger ? ["--console-output=/results/" + ledger + "-ledger.jsonl"] : []),
@@ -514,6 +517,8 @@ async function finishLifecycle(run, m, { first, previous, offsets, pre, code, me
     .map(([name, success]) => ["reservation." + name, { success }]));
   checkInvariants(pre.db, post.db, { operations }, m.profile);
   checkMeasurement(summary, m.workload, code);
+  if (m.requestKey) report("request-claims.json", verifyRequestClaims(m.id, reconciled.records, first.fixture.accounts,
+    lines(run.sql(claimRows)).map(JSON.parse)));
   if (timings && (timings.brokerAckWaitMs.count < events.length ||
       timings.publishedRowsInCommittedBatches !== events.length || !timings.committedNonemptyBatchMs.count))
     throw new Error("Missing Publisher timing evidence");
@@ -647,7 +652,7 @@ async function execute(run, m, path) {
       const idle = pollSnapshot(run.sql);
       await delay(6000);
       idlePolls = pollDelta(idle, pollSnapshot(run.sql));
-      if (idlePolls.rowsSent) throw new Error("Idle Outbox probe unexpectedly returned pending rows");
+      if (idlePolls.head.rowsSent || idlePolls.claim.polls) throw new Error("Idle Outbox probe unexpectedly found eligible rows");
     }
     if (existsSync(stop)) throw new Error("Stopped before starting k6");
     if (detail === "lifecycle") {
@@ -868,7 +873,7 @@ try {
       }
       if (options.action === "reset") {
         run.resources();
-        await prepare(runtime, Object.fromEntries(["seed", "stay", "profile", "cache", "room", "catalogSize", "outboxPoll", "monitoring", "httpMetrics", "recovery", "workload"]
+        await prepare(runtime, Object.fromEntries(["seed", "stay", "profile", "cache", "room", "catalogSize", "outboxPoll", "monitoring", "httpMetrics", "recovery", "requestKey", "workload"]
           .map((key) => [key, m[key]])));
       }
     });

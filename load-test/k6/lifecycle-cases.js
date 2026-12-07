@@ -4,6 +4,13 @@ export const historySeedCount = 30;
 export const historyPageSize = 5;
 export const historyDeepPage = 4;
 
+// Reconstructible only for an isolated run; production clients use secure random UUIDs.
+export function fixtureRequestKey(runId, ordinal) {
+  if (!/^[a-f0-9]{24}$/.test(runId) || !Number.isSafeInteger(ordinal) || ordinal < 1 || ordinal > 999)
+    throw new Error("Invalid synthetic request-key assignment");
+  return `${runId.slice(0, 8)}-${runId.slice(8, 12)}-4${runId.slice(13, 16)}-8${runId.slice(17, 20)}-${runId.slice(20)}${ordinal.toString(16).padStart(8, "0")}`;
+}
+
 export function stay(f, room, memberId, start, end, rate) {
   const nights = f.days.slice(start, end).map((day, i) => ({
     stayDate: day, priceSnapshot: start + i === 0 ? room.firstPrice : start + i === 2 ? room.thirdPrice : room.price,
