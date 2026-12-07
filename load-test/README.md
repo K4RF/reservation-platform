@@ -20,6 +20,11 @@
 [#348 병목 재검증](../docs/performance/bottleneck-optimization.md)을 참고한다.
 `--outbox-poll=1s|250ms`는 격리 실험에서만 허용한다.
 
+[#384 회귀 비교](../docs/testing/production-readiness-regression.md)의 `--request-key=on`은
+`lifecycle-write`의 준비에서만 허용한다. 생성 POST에 합성 키를 붙이고, 해당 owner와
+예약에 매핑되는 활성 원장 행을 DB에서 대조한다. 기존 기본 동작·도착률은 그대로이며
+쓰기 재전송, 키 원문/해시 기록, 결과 조회 추가 호출은 하지 않는다.
+
 [v0.5.0 최종 보고서(#349)](../docs/performance/v0.5.0-final-report.md)에 개별
 재검증, `final-read`/`final-mixed`/`final-stability` 조건과 재현 명령을 정리한다.
 혼합 모드의 Room 비교는 warm·distributed ↔ warm·hot, Cache 비교는 warm·distributed ↔
