@@ -34,7 +34,7 @@ test("a synthetic UUID v4 is stable for one ordinal and distinct across iteratio
 test("claim verification requires one live hashed key for each specific owner and reservation", () => {
   const records = [{ id: 8, ordinal: 21, ownerIndex: 0 }], accounts = [{ memberId: 5 }];
   const claim = { reservationId: 8, memberId: 5, active: 1,
-    keyHash: createHash("sha256").update(fixtureRequestKey(id, 21)).digest("hex") };
+    keyHash: createHash("sha256").update(Buffer.from("abcdef12345648908bcdef1200000015", "hex")).digest("hex") };
   deepEqual(verifyRequestClaims(id, records, accounts, [claim]), { committedClaims: 1, httpCreates: 1 });
   throws(() => verifyRequestClaims(id, records, accounts, []));
   throws(() => verifyRequestClaims(id, records, accounts, [claim, claim]));

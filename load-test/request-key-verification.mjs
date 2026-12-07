@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { fixtureRequestKey } from "./k6/lifecycle-cases.js";
 
-const hash = key => createHash("sha256").update(key).digest("hex");
+// ReservationCreationIntent hashes the UUID's 16 network-order bytes, not its text.
+const hash = key => createHash("sha256").update(Buffer.from(key.replaceAll("-", ""), "hex")).digest("hex");
 export const claimRows = `SELECT JSON_OBJECT('keyHash',key_hash,'memberId',member_id,'reservationId',reservation_id,
-  'active',expires_at>UTC_TIMESTAMP(6)) FROM reservation_creation_claims ORDER BY id;`;
+  'active',IF(expires_at>UTC_TIMESTAMP(6),1,0)) FROM reservation_creation_claims ORDER BY id;`;
 
 export function verifyRequestClaims(runId, records, accounts, claims) {
   const expected = new Map(records.map(({ id, ordinal, ownerIndex }) =>
