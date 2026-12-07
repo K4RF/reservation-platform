@@ -76,17 +76,22 @@ test("Outbox comparison accepts only bounded lifecycle settings at prepare and m
 });
 
 test("Outbox poll deltas retain empty-query cost and reject absent or reset counters", () => {
-  const before = { sampledAtMs: 1000, polls: 12, statementPs: 2e9, rowsSent: 4, rowsExamined: 6 };
-  const after = { ...before, sampledAtMs: 7000, polls: 35, statementPs: 5e9 };
+  const empty = { polls: 0, statementPs: 0, rowsSent: 0, rowsExamined: 0 };
+  const before = { sampledAtMs: 1000, head: { ...empty, polls: 12, statementPs: 2e9 }, claim: empty };
+  const after = { ...before, sampledAtMs: 7000, head: { ...before.head, polls: 35, statementPs: 5e9 } };
   deepEqual(pollSnapshot((sql) => {
     equal(sql.includes("events_statements_summary_by_digest"), true);
-    equal(sql.includes("RESERVATION_OUTBOX_EVENTS% FOR UPDATE"), true);
+    equal(sql.includes("RESERVATION_OUTBOX_EVENTS% FOR UPDATE SKIP LOCKED"), true);
+    equal(sql.includes("RESERVATION_OUTBOX_EVENTS%NOT EXISTS"), true);
     return JSON.stringify(after);
   }), after);
-  deepEqual(pollDelta(before, after), { wallMs: 6000, polls: 23, pollsPerSecond: 23 / 6,
-    statementMs: 3, rowsSent: 0, rowsExamined: 0 });
-  throws(() => pollDelta(before, { ...after, polls: before.polls }));
-  throws(() => pollDelta(before, { ...after, statementPs: 0 }));
+  deepEqual(pollDelta(before, after), { wallMs: 6000,
+    head: { polls: 23, pollsPerSecond: 23 / 6, statementMs: 3, rowsSent: 0, rowsExamined: 0 },
+    claim: { polls: 0, pollsPerSecond: 0, statementMs: 0, rowsSent: 0, rowsExamined: 0 } });
+  deepEqual(pollDelta(before, { ...after, claim: { polls: 6, statementPs: 2e9, rowsSent: 17, rowsExamined: 17 } }).claim,
+    { polls: 6, pollsPerSecond: 1, statementMs: 2, rowsSent: 17, rowsExamined: 17 });
+  throws(() => pollDelta(before, { ...after, head: before.head }));
+  throws(() => pollDelta(before, { ...after, head: { ...after.head, statementPs: 0 } }));
 });
 
 test("expected rejection remains in HTTP error rate and endpoint histograms", () => {

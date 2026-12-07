@@ -11,9 +11,11 @@ const knownCodes = ["INVENTORY_005", "INVENTORY_011", "INVENTORY_012", "INVENTOR
   "AUTH_001", "AUTH_002", "COMMON_001", "COMMON_002"];
 
 export function request(method, path, endpoint, expected, {
-  body, owner, exhausted, validate, expectedFailure, expectedFailures, onResult, peer = false, timeout = "5s",
+  body, owner, exhausted, validate, expectedFailure, expectedFailures, onResult, peer = false, timeout = "5s", requestKey,
 } = {}) {
   if (!path.startsWith("/") || path.startsWith("//")) exec.test.abort("Unexpected route");
+  if (requestKey !== undefined && (method !== "POST" || path !== "/reservations"))
+    exec.test.abort("Unexpected synthetic request-key route");
   const response = http.request(method, (peer ? "http://backend-peer:8080/api/v1" : origin) + path,
     body ? JSON.stringify(body) : null, {
     timeout,
@@ -21,6 +23,7 @@ export function request(method, path, endpoint, expected, {
     headers: {
       ...(body ? { "Content-Type": "application/json" } : {}),
       ...(owner ? { Authorization: "Bearer " + owner.token } : {}),
+      ...(requestKey ? { "Idempotency-Key": requestKey } : {}),
     },
     tags: { name: endpoint },
   });
