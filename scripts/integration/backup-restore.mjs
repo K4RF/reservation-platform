@@ -373,7 +373,7 @@ export async function verifyBackupRestore({
       mediaJson = readFileSync(mediaPath, "utf8");
     const dlt = sourceTopic + ".dlt";
     const checkpoint = {
-      schema: 4,
+      schema: 5,
       group,
       sourceId: topicIdentity(sourceTopic),
       dltId: topicIdentity(dlt),

@@ -32,6 +32,7 @@ const recovery = process.argv.slice(2).includes("--recovery");
 const locations = process.argv.slice(2).includes("--locations");
 const mediaRelocation = process.argv.slice(2).includes("--media-relocation");
 const backupRestore = process.argv.slice(2).includes("--backup-restore");
+const catalogImport = process.argv.slice(2).includes("--catalog-import");
 const allowedArgs = new Set([
   "--hold",
   "--auth",
@@ -42,6 +43,7 @@ const allowedArgs = new Set([
   "--locations",
   "--media-relocation",
   "--backup-restore",
+  "--catalog-import",
 ]);
 const allowedEnv =
   /^(path|pathext|systemroot|systemdrive|windir|comspec|home|homedrive|homepath|userprofile|appdata|localappdata|programdata|programfiles(?:\(x86\))?|programw6432|temp|tmp|tmpdir|lang)$/i;
@@ -211,11 +213,14 @@ let passed = false;
 try {
   if (process.argv.slice(2).some((arg) => !allowedArgs.has(arg)))
     throw new Error(
-      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore",
+      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import",
     );
-  if ((mediaRelocation || backupRestore) && process.argv.length !== 3)
+  if (
+    (mediaRelocation || backupRestore || catalogImport) &&
+    process.argv.length !== 3
+  )
     throw new Error(
-      "Media relocation or backup restore must run on its own isolated stack",
+      "Media relocation, backup restore or catalog import must run on its own isolated stack",
     );
   const fixturePassword = process.env.INTEGRATION_FIXTURE_PASSWORD || undefined;
   const passwordBytes = Buffer.byteLength(fixturePassword ?? "");
@@ -294,7 +299,10 @@ try {
   )
     throw new Error("The generated Compose project is not empty");
   await Promise.all(
-    (mediaRelocation || backupRestore ? ports.slice(1) : ports).map(freePort),
+    (mediaRelocation || backupRestore || catalogImport
+      ? ports.slice(1)
+      : ports
+    ).map(freePort),
   );
   const local = join(root, ".local");
   mkdirSync(local, { recursive: true });
@@ -344,10 +352,10 @@ try {
         MYSQL_USER: projects.get(activeProject).MYSQL_USER,
         MYSQL_PASSWORD: projects.get(activeProject).MYSQL_PASSWORD,
         MEDIA_STORAGE_ROOT: mediaRoot,
-        ...((mediaRelocation || backupRestore) && {
+        ...((mediaRelocation || backupRestore || catalogImport) && {
           MEDIA_CLEANUP_SCHEDULING_ENABLED: "false",
         }),
-        ...(backupRestore && {
+        ...((backupRestore || catalogImport) && {
           SPRING_PROFILES_ACTIVE: "schema-managed",
           KAFKA_CONSUMER_GROUP_ID: "reservation-backup-drill",
           RESERVATION_IDEMPOTENCY_CLEANUP_ENABLED: "false",
@@ -368,6 +376,41 @@ try {
     await currentBackend.stopped;
     currentBackend = undefined;
     await freePort(18099);
+  };
+  const jarPath = join(jars, artifacts[0]);
+  const launcherArgs = (main, args) => [
+    "-Dloader.main=" + main,
+    "-cp",
+    jarPath,
+    "org.springframework.boot.loader.launch.PropertiesLauncher",
+    ...args,
+  ];
+  const schema = (action) => {
+    if (!["migrate", "inspect"].includes(action))
+      throw new Error("Unexpected schema command");
+    const creds = projects.get(activeProject);
+    const result = spawnSync(
+      javaExecutable,
+      launcherArgs("junsik.reservation.migration.SchemaMigration", [action]),
+      {
+        env: {
+          ...hostEnv,
+          MIGRATION_DB_URL: backendEnv.DB_URL,
+          MIGRATION_EXPECTED_SCHEMA: creds.MYSQL_DATABASE,
+          MIGRATION_DB_USER: creds.MYSQL_USER,
+          MIGRATION_DB_PASSWORD: creds.MYSQL_PASSWORD,
+        },
+        cwd: backendCwd,
+        timeout: 50_000,
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    );
+    if (
+      result.status !== 0 ||
+      result.stdout.trim().split(/\r?\n/).at(-1) !== "MANAGED_V5"
+    )
+      throw new Error(`Isolated schema ${action} failed`);
   };
   if (backupRestore) {
     const { verifyBackupRestore } = await import("./backup-restore.mjs");
@@ -407,39 +450,6 @@ try {
         "redis",
       ]);
     };
-    const schema = (action) => {
-      if (!["migrate", "inspect"].includes(action))
-        throw new Error("Unexpected schema command");
-      const creds = projects.get(activeProject);
-      const result = spawnSync(
-        javaExecutable,
-        [
-          "-Dloader.main=junsik.reservation.migration.SchemaMigration",
-          "-cp",
-          join(jars, artifacts[0]),
-          "org.springframework.boot.loader.launch.PropertiesLauncher",
-          action,
-        ],
-        {
-          env: {
-            ...hostEnv,
-            MIGRATION_DB_URL: backendEnv.DB_URL,
-            MIGRATION_EXPECTED_SCHEMA: creds.MYSQL_DATABASE,
-            MIGRATION_DB_USER: creds.MYSQL_USER,
-            MIGRATION_DB_PASSWORD: creds.MYSQL_PASSWORD,
-          },
-          cwd: backendCwd,
-          timeout: 50_000,
-          encoding: "utf8",
-          windowsHide: true,
-        },
-      );
-      if (
-        result.status !== 0 ||
-        result.stdout.trim().split(/\r?\n/).at(-1) !== "MANAGED_V4"
-      )
-        throw new Error(`Isolated schema ${action} failed`);
-    };
     await verifyBackupRestore({
       apiOrigin,
       sql,
@@ -450,6 +460,65 @@ try {
       newRestoreEnvironment,
       schema,
     });
+  } else if (catalogImport) {
+    const { verifyCatalogImport } = await import("./catalog-import.mjs");
+    schema("migrate");
+    const token = randomBytes(16).toString("hex");
+    sql(`INSERT INTO catalog_import_guard (id, fixture_token) VALUES (1,'${token}');`);
+    const creds = projects.get(activeProject),
+      mediaRoot = join(scratch, "media");
+    mkdirSync(mediaRoot);
+    await startBackend(mediaRoot, true);
+    const cli = (args, scope = token) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(
+          javaExecutable,
+          launcherArgs(
+            "junsik.reservation.service.catalogimport.CatalogImportCli",
+            args,
+          ),
+          {
+            env: {
+              ...hostEnv,
+              ...backendEnv,
+              MYSQL_USER: creds.MYSQL_USER,
+              MYSQL_PASSWORD: creds.MYSQL_PASSWORD,
+              MEDIA_STORAGE_ROOT: mediaRoot,
+              CATALOG_IMPORT_FIXTURE_TOKEN: scope,
+              RESERVATION_IDEMPOTENCY_CLEANUP_ENABLED: "false",
+            },
+            cwd: backendCwd,
+            windowsHide: true,
+            stdio: ["ignore", "pipe", "pipe"],
+          },
+        );
+        const timer = setTimeout(() => child.kill(), 90000);
+        let stdout = "",
+          stderr = "";
+        child.stdout.on("data", (chunk) => {
+          stdout += chunk;
+        });
+        child.stderr.on("data", (chunk) => {
+          stderr += chunk;
+        });
+        child.on("error", reject);
+        child.on("close", (code) => {
+          clearTimeout(timer);
+          let value;
+          try {
+            value = JSON.parse(stdout.trim().split(/\r?\n/).at(-1));
+          } catch {
+            /* sanitized below */
+          }
+          const error = stderr.trim().split(/\r?\n/).at(-1);
+          resolve({
+            code,
+            value,
+            error: /^[a-z-]{1,50}$/.test(error) ? error : "cli-failure",
+          });
+        });
+      });
+    await verifyCatalogImport({ cli, sql, apiOrigin, scratch, mediaRoot });
   } else if (mediaRelocation) {
     const { verifyMediaRelocation } = await import("./media-relocation.mjs");
     await verifyMediaRelocation({
@@ -562,7 +631,7 @@ try {
         !/^integration-[A-Za-z0-9]+$/.test(basename(resolved))
       )
         throw new Error("Refusing to delete an unexpected scratch path");
-      if (backupRestore) {
+      if (backupRestore || catalogImport) {
         // Exactly the canonical mkdtemp path created by this run; no foreign stack or artifact.
         rmSync(resolved, { recursive: true });
       } else {
