@@ -2,9 +2,33 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { CatalogImage } from './CatalogImage'
 import { CatalogGallery } from './CatalogGallery'
-import { media } from '../../test/media'
+import { fixtureCredit, media } from '../../test/media'
 
 describe('Catalog Media presentation, independent of booking state', () => {
+  it('credits only the loaded image and makes source and license links accessible in full view', () => {
+    const credits = { ...media(), attribution: fixtureCredit }
+    render(<CatalogGallery images={[credits, media(2, 1)]} label="숙소 사진" />)
+    const tile = screen.getByRole('button', { name: '숙소 사진 1번 크게 보기' })
+    expect(within(tile).queryByText(/합성 테스트 작성자/)).toBeNull()
+    fireEvent.load(within(tile).getByRole('img'))
+    expect(within(tile).getByText(/합성 테스트 작성자 · CC BY 4.0/)).toBeTruthy()
+    expect(within(tile).queryByRole('link')).toBeNull()
+    fireEvent.click(tile)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.load(within(dialog).getByRole('img'))
+    expect(within(dialog).getByRole('link', { name: '원본 출처' }).getAttribute('href')).toBe(
+      fixtureCredit.sourceUrl,
+    )
+    expect(within(dialog).getByRole('link', { name: '라이선스' }).getAttribute('href')).toBe(
+      'https://creativecommons.org/licenses/by/4.0/',
+    )
+    fireEvent.error(within(dialog).getByRole('img'))
+    expect(within(dialog).queryByRole('link')).toBeNull()
+    expect(within(dialog).getByText('사진을 불러오지 못했습니다.')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '다음 사진' }))
+    fireEvent.load(within(dialog).getByRole('img'))
+    expect(within(dialog).queryByText(/합성 테스트 작성자/)).toBeNull()
+  })
   it('keeps source dimensions and lazy/priority policy, failure fallback and replacement identity', () => {
     const view = render(<CatalogImage image={media()} priority />)
     const image = screen.getByRole('img')

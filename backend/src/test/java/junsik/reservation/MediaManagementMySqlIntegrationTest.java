@@ -130,6 +130,56 @@ class MediaManagementMySqlIntegrationTest extends MySqlRedisIntegrationTestSuppo
 	}
 
 	@Test
+	void attributedOriginalIsOwnerBoundAndDeletionCannotRemoveAnotherOwnersCopy() throws Exception {
+		var owner = accommodations.saveAndFlush(accommodation());
+		var child = rooms.saveAndFlush(room(owner));
+		String detail = "/api/v1/accommodations/" + owner.getId();
+		String album = detail + "/media";
+		var bytes = png();
+		var metadata = attributed(MediaOwnerType.ACCOMMODATION, owner.getId(), bytes);
+		var metadataJson = mapper.writeValueAsString(metadata);
+		String initial = etag(send("GET", album, null, null));
+		assertThat(accommodationService.getById(owner.getId()).images()).isEmpty();
+		var wrongHash = sendUpload("POST", album, initial, image("png", 4, 3), metadataJson);
+		assertThat(body(wrongHash, 400).path("code").asString()).isEqualTo("MEDIA_009");
+		var noDerivatives = new MediaMetadataRequest(metadata.altText(), metadata.source(),
+				metadata.rightsRecord().replace("\"cropAllowed\":true", "\"cropAllowed\":false"));
+		assertThat(body(sendUpload("POST", album, initial, bytes, mapper.writeValueAsString(noDerivatives)), 400)
+				.path("code").asString()).isEqualTo("MEDIA_009");
+		var uploaded = sendUpload("POST", album, initial, bytes, metadataJson);
+		long stayImageId = body(uploaded, 201).path("images").get(0).path("image").path("mediaId").longValue();
+		var publicRead = body(sendAs("GET", detail, null, null, null), 200);
+		var publicImage = publicRead.path("representativeImage");
+		assertThat(publicImage).isEqualTo(publicRead.path("images").get(0));
+		assertThat(publicImage.path("attribution").path("author").asString()).isEqualTo("Fixture author");
+		assertThat(publicImage.path("attribution").path("sourceUrl").asString()).isEqualTo(metadata.source());
+		assertThat(publicImage.path("attribution").path("license").asString()).isEqualTo("CC_BY_4_0");
+		assertThat(publicRead.toString()).doesNotContain("rightsRecord", "test-rights-397", "test-match-397", "sha256");
+		assertThat(body(sendUpload("POST", album, etag(uploaded), bytes, metadataJson), 409)
+				.path("code").asString()).isEqualTo("MEDIA_010");
+		assertThat(body(send("PUT", album + "/" + stayImageId, etag(uploaded), """
+				{"altText":"generic","source":"unknown","rightsRecord":"unknown"}
+				"""), 400).path("code").asString()).isEqualTo("MEDIA_009");
+		var otherAlbum = "/api/v1/rooms/" + child.getId() + "/media";
+		var otherTag = etag(send("GET", otherAlbum, null, null));
+		assertThat(body(sendUpload("POST", otherAlbum, otherTag, bytes, metadataJson), 400)
+				.path("code").asString()).isEqualTo("MEDIA_009");
+		var otherUpload = sendUpload("POST", otherAlbum, otherTag, bytes,
+				mapper.writeValueAsString(attributed(MediaOwnerType.ROOM, child.getId(), bytes)));
+		long roomImageId = body(otherUpload, 201).path("images").get(0).path("image").path("mediaId").longValue();
+		var stayKey = media.findById(stayImageId).orElseThrow().getStorageKey();
+		var roomKey = media.findById(roomImageId).orElseThrow().getStorageKey();
+		assertThat(roomKey).isNotEqualTo(stayKey);
+		assertThat(send("DELETE", album + "/" + stayImageId, etag(uploaded), null).statusCode()).isEqualTo(200);
+		cleanup.processDue();
+		assertThat(Files.exists(ROOT.resolve(stayKey))).isFalse();
+		assertThat(sendAs("GET", "/api/v1/media/" + roomImageId + "/content", null, null, null).statusCode()).isEqualTo(200);
+		assertThat(Files.exists(ROOT.resolve(roomKey))).isTrue();
+		assertThat(accommodationService.getById(owner.getId()).images()).isEmpty();
+		assertThat(roomService.getById(child.getId()).representativeImage().attribution().author()).isEqualTo("Fixture author");
+	}
+
+	@Test
 	void realHttpRepresentativeMediaJourneyRechecksAvailabilityAndReadsOwnedBooking() throws Exception {
 		var owner = accommodations.saveAndFlush(accommodation("Integration284-" + UUID.randomUUID()));
 		var selectedRoom = rooms.saveAndFlush(room(owner));
@@ -350,10 +400,13 @@ class MediaManagementMySqlIntegrationTest extends MySqlRedisIntegrationTestSuppo
 		return sendUpload(method, path, etag, png());
 	}
 	private HttpResponse<byte[]> sendUpload(String method, String path, String etag, byte[] bytes) throws Exception {
+		return sendUpload(method, path, etag, bytes, new String(metadata().getBytes(), StandardCharsets.UTF_8));
+	}
+	private HttpResponse<byte[]> sendUpload(String method, String path, String etag, byte[] bytes, String metadataJson) throws Exception {
 		String boundary = "test-" + UUID.randomUUID();
 		var body = new ByteArrayOutputStream();
 		body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-		body.write(metadata().getBytes());
+		body.write(metadataJson.getBytes(StandardCharsets.UTF_8));
 		body.write(("\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fixture.png\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
 		body.write(bytes);
 		body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));

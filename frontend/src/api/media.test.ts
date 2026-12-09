@@ -3,13 +3,32 @@ import { hasCatalogMedia, isMedia, isMediaList, mediaContentUrl } from './media'
 import { getAccommodation, searchAccommodations } from './accommodation'
 import { getRoom, getAccommodationRooms } from './room'
 import { getMediaAlbum, writeMedia } from './adminMedia'
-import { media, album } from '../test/media'
+import { media, album, fixtureCredit } from '../test/media'
 import { accommodation, accommodationPage } from '../test/accommodation'
 import { room, roomPage } from '../test/room'
 import { setTokenPair } from '../state/accessToken'
 import { accessTokenWithExpiry } from '../test/jwt'
 
 describe('verified catalog Media and ADMIN transport', () => {
+  it('compares public credits by value and refuses non-contract license and source URLs', () => {
+    const image = { ...media(), attribution: fixtureCredit }
+    expect(hasCatalogMedia({ representativeImage: structuredClone(image), images: [image] })).toBe(
+      true,
+    )
+    expect(hasCatalogMedia({ representativeImage: media(), images: [image] })).toBe(false)
+    expect(isMedia({ ...image, attribution: { ...fixtureCredit, license: 'CC_BY_ND_4_0' } })).toBe(
+      false,
+    )
+    for (const sourceUrl of [
+      'javascript:alert(1)',
+      'https://commons.wikimedia.org@evil.invalid/wiki/File:X.png',
+      'https://commons.wikimedia.org/wiki/File:X.png?key=secret',
+      'https://127.0.0.1/wiki/File:X.png',
+    ]) {
+      expect(isMedia({ ...image, attribution: { ...fixtureCredit, sourceUrl } })).toBe(false)
+    }
+    expect(mediaContentUrl(image)).toBe('/api/v1/media/1/content')
+  })
   it('validates identity, order, representative, limits and rejects untrusted URLs', () => {
     expect(hasCatalogMedia({ representativeImage: null, images: [] })).toBe(true)
     expect(hasCatalogMedia({})).toBe(false)
