@@ -10,11 +10,11 @@ Spring 애플리케이션은 Flyway를 자동 실행하지 않는다. 기존 개
 
 | `inspect` 결과 | 다음 행동 | 데이터 변화 |
 | --- | --- | --- |
-| `EMPTY` | `migrate` → V1~V4 | 비어 있는 사전 생성 스키마에 업무 테이블과 이력 생성 |
-| `UNMANAGED_V1`~`UNMANAGED_V3` | 해당 번호의 `baseline-N` → `migrate` | 정확히 일치한 기준선 이후의 SQL만 적용 |
-| `UNMANAGED_V4` | `baseline-4` → 확인 | 일치 시 4 기록. 기존 DDL 재실행 없음 |
-| `MANAGED_V1`~`MANAGED_V3` | `migrate` | 이력과 현재 구조를 검증한 뒤 남은 버전을 적용 |
-| `MANAGED_V4` | `migrate` 또는 `inspect` | 구조와 적용된 버전 SQL의 checksum 확인. 적용할 SQL 없음 |
+| `EMPTY` | `migrate` → V1~V5 | 비어 있는 사전 생성 스키마에 업무 테이블과 이력 생성 |
+| `UNMANAGED_V1`~`UNMANAGED_V4` | 해당 번호의 `baseline-N` → `migrate` | 정확히 일치한 기준선 이후의 SQL만 적용 |
+| `UNMANAGED_V5` | `baseline-5` → 확인 | 일치 시 5 기록. 기존 DDL 재실행 없음 |
+| `MANAGED_V1`~`MANAGED_V4` | `migrate` | 이력과 현재 구조를 검증한 뒤 남은 버전을 적용 |
+| `MANAGED_V5` | `migrate` 또는 `inspect` | 구조와 적용된 버전 SQL의 checksum 확인. 적용할 SQL 없음 |
 | 불일치·실패 이력 | **중단** | 자동 baseline/repair/clear 없음 |
 
 V1은 현 엔티티를 실제 MySQL 8.4에서 만든 구조에서 #328 객실 메타데이터 4열과 해당 CHECK만
@@ -23,6 +23,8 @@ V1은 현 엔티티를 실제 MySQL 8.4에서 만든 구조에서 #328 객실 �
 기존 예약을 backfill하지 않는다. V4는 Outbox 선행 검사·poll 인덱스와 가상 컬럼만 추가한다.
 기존 PENDING/PUBLISHED를 보존하며, [전환 점검](../adr/009-outbox-aggregate-ordering.md#전환과-롤백) 없이
 구·신 Publisher를 혼용하지 않는다. 오래된 실제 DB가 반드시 V1이라는 뜻이 아니다.
+V5는 [카탈로그 가져오기](../operations/catalog-import.md)의 외부 ID 매핑, 실행 체크포인트,
+격리 scope 확인용 빈 테이블을 추가한다. 기존 숙소·객실·예약을 수정하거나 자동 매핑하지 않는다.
 예를 들어 Hibernate `update`만 적용해 CHECK가 없는 DB, 컬럼만 추가된 반쪽 상태, 이전 이름의 FK,
 다른 정렬 규칙/enum·인덱스·기본값은 지원하지 않는다. [과거 일회성 SQL](database-schema.md)은
 차이를 해석하는 자료이며 Flyway 적용 뒤 다시 실행하는 스크립트가 아니다.
@@ -46,7 +48,7 @@ V1은 현 엔티티를 실제 MySQL 8.4에서 만든 구조에서 #328 객실 �
 3. `backend/`에서 `./gradlew schemaMigration --args=inspect`를 실행한다(Windows는
    `.\gradlew.bat`). 연결 서버·catalog가 정확해야 하며, 실패하면 실행 명령을 바꾸며 우회하지 않는다.
    위 표에서 기준선이 필요한 경우에만 정확한 번호의 `--args=baseline-N`을 실행한다.
-   이후 `--args=migrate`를 실행하고 `--args=inspect`에서 `MANAGED_V4`를 확인한다.
+   이후 `--args=migrate`를 실행하고 `--args=inspect`에서 `MANAGED_V5`를 확인한다.
 4. 복원본에서 예약/박별 가격·취소 결과·Media 참조·Outbox/Consumer 원장의 행 및 FK를 대조한다.
    `SPRING_PROFILES_ACTIVE=schema-managed`와 별도 앱 계정으로 실행해 Hibernate 매핑 검증과
    업무 smoke를 수행한다. Spring JPA 설정의 추가 override로 DDL을 다시 켜지 않는다.
@@ -55,9 +57,10 @@ V1은 현 엔티티를 실제 MySQL 8.4에서 만든 구조에서 #328 객실 �
 ## 역할, 버전, 중간 실패
 
 - 전용 migration 계정은 사전 생성된 **대상 DB에 한해서** 구조와 데이터를 읽고(FK 고아 검사 포함),
-  V1~V4의 `CREATE`, `ALTER`, `INDEX`, `REFERENCES` 및 `flyway_schema_history` 생성·기록에
+  V1~V5의 `CREATE`, `ALTER`, `INDEX`, `REFERENCES` 및 `flyway_schema_history` 생성·기록에
   필요한 권한을 받는다. 기본으로 `root`·전역 GRANT·타 schema·일반 업무 데이터 수정/삭제 권한을
-  부여하지 않는다. 명시적 baseline 전 FK anti-join은 테이블을 읽을 수 있으므로 maintenance window와
+  부여하지 않는다. 격리 scope 토큰은 migration과 별도로 일회용 runner만 등록한다.
+  명시적 baseline 전 FK anti-join은 테이블을 읽을 수 있으므로 maintenance window와
   백업이 필요하다. 정확한 배포 GRANT/secret 발급·회수는 #377에서 검증한다.
 - 앱 계정에는 사용하는 업무 테이블(신규 `reservation_creation_claims` 포함)의
   `SELECT/INSERT/UPDATE/DELETE`만 부여한다. 스키마 DDL,

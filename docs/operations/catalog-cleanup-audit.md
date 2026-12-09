@@ -24,7 +24,7 @@ ACTIVE 결과 중 ID순 최대 2건과 `representativeImage`만 사용한다. �
 ### 기본 시작과 패키징 확인
 
 - Backend 운영 프로필은 Hibernate `validate`, SQL init `never`다. 추적된 main 리소스에는 `data.sql`/`import.sql`이 없고,
-  main 코드에 카탈로그를 등록하는 `ApplicationRunner`/`CommandLineRunner`가 없다. 명시적 Flyway V1~V4는 DDL 및
+  main 코드에 카탈로그를 등록하는 `ApplicationRunner`/`CommandLineRunner`가 없다. 명시적 Flyway V1~V5는 DDL 및
   기존 데이터의 스키마 이행용이며 합성 카탈로그를 등록하지 않는다. 개발의 `ddl-auto=update`는 row seed가 아니다.
 - `bootJar`의 `BOOT-INF/classes`와 Vite production `dist`를 확인한다. Backend에는 배포 설정·migration은 들어가되
   테스트 Fixture·격리 seed는 들어가지 않는다. Frontend에는 앱 JS/CSS와 장식용 Hero WebP가 들어가되 Audit entry,
@@ -34,7 +34,7 @@ ACTIVE 결과 중 ID순 최대 2건과 `representativeImage`만 사용한다. �
 ## 격리 복원본에서 Dry-run
 
 1. 데이터 담당자가 소유자, 원본 DB/볼륨·환경 및 별도의 복원 서버/볼륨 식별자, 백업 ID와 UTC 기준 시점을 확인한다.
-   [DB·Media 짝 백업/복원](backup-restore.md)을 따라 검증된 백업을 새 DB/Media에 복원하고 V4 스키마와 dump SHA-256,
+   [DB·Media 짝 백업/복원](backup-restore.md)을 따라 검증된 백업을 새 DB/Media에 복원하고 백업 시점의 V4/V5 스키마와 dump SHA-256,
    [Media 지문·파일 SHA-256](../architecture/media-storage-persistence.md)을 대조한다. 적용 도구가 아닌 이 단계에서
    신뢰된 백업/담당자/아티팩트를 확정한다. 해시는 소유권이나 서명을 대신하지 않는다.
 2. Writer, Publisher, Consumer, cleanup을 중지한 격리 복원본의 **SELECT 전용 계정**으로 아래 두 스크립트를 각각 실행한다.

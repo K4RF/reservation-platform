@@ -363,6 +363,7 @@ f0.6.0의 이슈별 증거, 최종 사용자 검수 절차와 다음 성능 테�
 - [외부 카탈로그 Raw 수집 준비와 합성 CLI (#395)](docs/operations/catalog-raw-collection.md)
 - [카탈로그 정규화 규칙과 지역별 품질 보고 (#396)](docs/operations/catalog-normalization.md)
 - [외부 카탈로그 사진 권리 검토와 출처 표시 (#397)](docs/operations/catalog-media-attribution.md)
+- [합성 카탈로그 가져오기와 재개 (#398)](docs/operations/catalog-import.md)
 - [v0.7.0 통합 회귀 (#384)](docs/testing/production-readiness-regression.md) · [v1.0.0 배포 인계](docs/operations/deployment-handoff.md)
 - [공통 API 오류](docs/api/error-response.md)
 
