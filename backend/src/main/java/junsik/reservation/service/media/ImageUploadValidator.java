@@ -4,6 +4,9 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.Locale;
 import javax.imageio.ImageIO;
@@ -47,7 +50,7 @@ public class ImageUploadValidator {
 					// Re-encode decoded pixels, never preserve submitted EXIF/extra trailing content.
 					var output = new LimitedOutput();
 					if (image == null || !ImageIO.write(image, format.getExtension(), output)) { throw invalid(); }
-					return new ValidatedImage(output.toByteArray(), format, width, height);
+					return new ValidatedImage(output.toByteArray(), format, width, height, sha256(input));
 				} finally {
 					reader.dispose();
 					if (image != null) { image.flush(); }
@@ -71,5 +74,10 @@ public class ImageUploadValidator {
 		}
 	}
 
-	public record ValidatedImage(byte[] bytes, MediaFormat format, int width, int height) { }
+	private static String sha256(byte[] bytes) {
+		try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
+		catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+	}
+
+	public record ValidatedImage(byte[] bytes, MediaFormat format, int width, int height, String originalSha256) { }
 }

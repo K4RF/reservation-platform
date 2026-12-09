@@ -17,6 +17,7 @@ import junsik.reservation.dto.media.request.MediaMetadataRequest;
 import junsik.reservation.dto.media.response.MediaAlbumResponse;
 import junsik.reservation.entity.accommodation.Accommodation;
 import junsik.reservation.entity.media.CatalogMedia;
+import junsik.reservation.entity.media.ImportedMediaRights;
 import junsik.reservation.entity.media.MediaFileCleanup;
 import junsik.reservation.entity.room.Room;
 import junsik.reservation.enums.AccommodationErrorCode;
@@ -63,6 +64,7 @@ public class MediaManagementService {
 		List<CatalogMedia> album = images(type, id);
 		checkRevision(type, id, album, expected);
 		CatalogMedia replaced = replaceId == null ? null : member(album, replaceId);
+		checkAttribution(type, id, metadata, image.originalSha256(), replaced, album);
 		if (replaced == null && album.size() >= CatalogMediaReadService.GALLERY_LIMIT) {
 			throw new BusinessException(MediaErrorCode.LIMIT_EXCEEDED);
 		}
@@ -92,8 +94,29 @@ public class MediaManagementService {
 		lockOwner(type, id);
 		List<CatalogMedia> album = images(type, id);
 		checkRevision(type, id, album, expected);
-		member(album, mediaId).updateMetadata(request.altText(), request.source(), request.rightsRecord());
+		CatalogMedia image = member(album, mediaId);
+		if ((ImportedMediaRights.recorded(image.getRightsRecord()) || ImportedMediaRights.recorded(request.rightsRecord())) &&
+				(!image.getSource().equals(request.source().trim()) || !image.getRightsRecord().equals(request.rightsRecord().trim()))) {
+			throw new BusinessException(MediaErrorCode.INVALID_ATTRIBUTION);
+		}
+		image.updateMetadata(request.altText(), request.source(), request.rightsRecord());
 		return finish(type, id, album);
+	}
+
+	private static void checkAttribution(MediaOwnerType type, Long id, MediaMetadataRequest metadata,
+			String hash, CatalogMedia replaced, List<CatalogMedia> album) {
+		if (!ImportedMediaRights.recorded(metadata.rightsRecord())) {
+			if (replaced != null && ImportedMediaRights.recorded(replaced.getRightsRecord())) {
+				throw new BusinessException(MediaErrorCode.INVALID_ATTRIBUTION);
+			}
+			return;
+		}
+		var rights = ImportedMediaRights.read(metadata.source(), metadata.rightsRecord());
+		if (rights == null || !rights.matches(type, id, hash)) throw new BusinessException(MediaErrorCode.INVALID_ATTRIBUTION);
+		for (var existing : album) {
+			var previous = ImportedMediaRights.read(existing.getSource(), existing.getRightsRecord());
+			if (previous != null && previous.sha256().equals(hash)) throw new BusinessException(MediaErrorCode.DUPLICATE_ORIGINAL);
+		}
 	}
 
 	@Transactional
