@@ -80,7 +80,7 @@ export function buildCleanupPlan(
       review.targets,
     ), "Require an explicitly owned, separate restore scope and backup reference");
   require(backup?.version === 1 &&
-    backup.checkpoint?.schema === 4 &&
+    [4, 5].includes(backup.checkpoint?.schema) &&
     typeof backup.capturedAt === "string" &&
     Number.isFinite(Date.parse(backup.capturedAt)) &&
     [

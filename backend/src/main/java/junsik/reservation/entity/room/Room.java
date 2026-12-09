@@ -200,6 +200,10 @@ public class Room {
 		this.amenities.addAll(copyAmenities(amenities));
 	}
 
+	public void updateImportedName(String name) {
+		this.name = name;
+	}
+
 	public void changeStatus(RoomStatus status) {
 		this.status = status;
 	}

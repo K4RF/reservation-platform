@@ -7,7 +7,8 @@
 ## 포함 범위·보존
 
 - MySQL: 회원·예약·숙박일 가격/취소 스냅샷·재고 Version·카탈로그·`media_file_cleanup`,
-  `flyway_schema_history`, `reservation_creation_claims`, Outbox와 Consumer 원장을 **같은 스키마**에 보존한다.
+  `flyway_schema_history`, `reservation_creation_claims`, Outbox와 Consumer 원장,
+  V5 카탈로그 외부 ID·체크포인트·scope 테이블을 **같은 스키마**에 보존한다. 운영 scope 토큰은 발급하지 않는다.
   `mysql` 시스템 테이블·계정/GRANT·JWT/OAuth/DB/TLS 자격증명·다른 스키마는 제외한다.
   계정과 권한은 [운영 설정](../architecture/production-configuration.md)대로 재프로비저닝한다.
 - Media: [#382 체크섬 절차](../architecture/media-storage-persistence.md)에 따라 live 파일·존재하는 cleanup 대상,
@@ -40,7 +41,7 @@
 1. 운영/개발 원본과 **별도 서버·프로젝트 및 새 볼륨, 빈 DB**에 복원한다. 승인된 backup ID·비밀번호 전달 경로·신뢰된 manifest를
    먼저 확인하고, 복호화/해시 실패면 SQL 실행 전에 멈춘다. dump의 SQL은 신뢰된 백업만 허용하며 `--force`, 기존 DB 덮기,
    빈 것으로 초기화해 재시도하지 않는다. 실패한 새 대상은 격리하고 원인이 해결된 별도 빈 대상으로 재검증한다.
-2. 복원 후 관리형 스키마의 `inspect`로 V4 구조/이력 checksum을 검사하고 `schema-managed` (`ddl-auto=validate`)로 시작한다.
+2. 복원 후 관리형 스키마의 `inspect`로 복원 시점 구조/이력 checksum을 검사하고 `schema-managed` (`ddl-auto=validate`)로 시작한다.
    앱 자동 DDL, schema repair, 이력 초기화는 복원이 아니다. Media inventory와 파일별 해시를 확인한 뒤 읽기 경로만 연다.
    쓰기 유입·Kafka 연결/발행·소비·Media 정리·요청 키 배치 삭제는 검증이 끝나기 전 열지 않는다.
 3. 예약 소유자 GET, 박별 가격합·취소 fee/refund, 일별 재고 점유, 카탈로그·Media ID/URL/bytes·ADMIN ETag,

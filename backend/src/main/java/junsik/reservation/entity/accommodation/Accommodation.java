@@ -263,6 +263,11 @@ public class Accommodation {
 		this.checkOutTime = checkOutTime;
 	}
 
+	public void updateImportedText(String name, String description) {
+		this.name = name;
+		this.description = description;
+	}
+
 	public void changeStatus(AccommodationStatus status) {
 		this.status = status;
 	}
