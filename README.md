@@ -359,6 +359,7 @@ f0.6.0의 이슈별 증거, 최종 사용자 검수 절차와 다음 성능 테�
 - [Redis·Kafka 영속성 정책과 장애 복구 (#381)](docs/observability/data-recovery.md)
 - [Media 운영 볼륨과 체크섬 기반 이전·검증 (#382)](docs/architecture/media-storage-persistence.md)
 - [MySQL·Media 백업·독립 복원과 Kafka 오프셋 대조 (#383)](docs/operations/backup-restore.md)
+- [개발 카탈로그 출처 조사와 읽기 전용 정리 계획 (#394)](docs/operations/catalog-cleanup-audit.md)
 - [v0.7.0 통합 회귀 (#384)](docs/testing/production-readiness-regression.md) · [v1.0.0 배포 인계](docs/operations/deployment-handoff.md)
 - [공통 API 오류](docs/api/error-response.md)
 
