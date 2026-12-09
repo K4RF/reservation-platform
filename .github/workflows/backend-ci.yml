@@ -11,6 +11,7 @@ on:
     paths:
       - "backend/**"
       - "load-test/**"
+      - "scripts/catalog/**"
       - "scripts/media/**"
       - "scripts/integration/**"
       - "infra/observability/**"
@@ -78,7 +79,7 @@ jobs:
           node --check scripts/integration/run.mjs
           node --check scripts/integration/media-relocation.mjs
           node --check scripts/integration/backup-restore.mjs
-          node --test load-test/*.test.mjs scripts/media/*.test.mjs scripts/integration/backup-evidence.test.mjs
+          node --test load-test/*.test.mjs scripts/catalog/*.test.mjs scripts/media/*.test.mjs scripts/integration/backup-evidence.test.mjs
 
       - name: Evaluate dashboard and alert PromQL fixtures
         run: |
