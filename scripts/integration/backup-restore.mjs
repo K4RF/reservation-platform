@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { buildCleanupPlan, catalogDigest } from "../catalog/cleanup-plan.mjs";
 import { parseInventory, stage, verify } from "../media/relocate.mjs";
 import {
   compareOffsets,
@@ -16,6 +17,10 @@ const dbName = "reservation_integration",
   group = "reservation-backup-drill";
 const inventoryQuery = readFileSync(
   new URL("../media/inventory.sql", import.meta.url),
+  "utf8",
+);
+const catalogQuery = readFileSync(
+  new URL("../catalog/cleanup-inventory.sql", import.meta.url),
   "utf8",
 );
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -201,7 +206,7 @@ export async function verifyBackupRestore({
     "isolated ADMIN fixture",
   );
   let oldRefresh = await login();
-  const { value: hotel } = await post("/accommodations", {
+  const accommodationInput = {
     name: "Backup fixture",
     description: "Synthetic",
     country: "KR",
@@ -212,7 +217,15 @@ export async function verifyBackupRestore({
     checkOutTime: "11:00:00",
     timeZone: "Asia/Seoul",
     amenities: [],
-  });
+  };
+  const { value: hotel } = await post("/accommodations", accommodationInput);
+  // Identical name is intentional: provenance is reviewed by exact ID, not display text.
+  const { value: unknownHotel } = await post(
+    "/accommodations",
+    accommodationInput,
+  );
+  const orphanKey = randomUUID() + ".png";
+  writeFileSync(join(source, orphanKey), picture, { flag: "wx", mode: 0o600 });
   const accommodation = `/accommodations/${hotel.accommodationId}`;
   const { value: room } = await post(accommodation + "/rooms", {
     name: "Backup room",
@@ -368,6 +381,7 @@ export async function verifyBackupRestore({
       dltEnds: kafka("kafka-get-offsets", ["--topic", dlt])
         .split(/\r?\n/)
         .sort(),
+      catalogSha256: catalogDigest(sql(catalogQuery)),
     };
     check(
       equal(
@@ -530,6 +544,75 @@ export async function verifyBackupRestore({
     }
     check(rejected, "missing Media must fail before app startup");
     verify(restoredInventory, restoreRoot, mediaOriginal);
+    const restoredCatalog = sql(catalogQuery);
+    const accommodationTarget = (record) => ({
+      kind: "accommodation",
+      id: String(record.accommodationId),
+    });
+    const plan = buildCleanupPlan(
+      {
+        version: 1,
+        environment: "synthetic",
+        owner: "backup-drill",
+        sourceRef: "synthetic-source",
+        restoreRef: `synthetic-${snapshot.slot}`,
+        database: dbName,
+        backupId: snapshot.slot,
+        restoredSqlSha256: sha256(dump()),
+        checkpointSha256: manifest.checkpointSha256,
+        catalogSha256: snapshot.checkpoint.catalogSha256,
+        targets: [
+          accommodationTarget(hotel),
+          accommodationTarget(unknownHotel),
+        ],
+        provenance: [
+          {
+            ...accommodationTarget(hotel),
+            classification: "development",
+            evidence: "synthetic-api-create",
+          },
+          {
+            kind: "room",
+            id: String(room.roomId),
+            classification: "development",
+            evidence: "synthetic-api-create",
+          },
+        ],
+      },
+      manifest,
+      mediaJson,
+      restoredCatalog,
+      sql(inventoryQuery),
+      restoreRoot,
+    );
+    const [booked, unknown] = plan.targets;
+    check(
+      booked.decision === "preserve" &&
+        booked.reasons.includes("reservation-history") &&
+        booked.counts.reservations === 4 &&
+        booked.counts.nights === 8 &&
+        booked.counts.creationClaims === 1 &&
+        booked.counts.outbox === snapshot.ledger.length &&
+        booked.counts.ledger === snapshot.ledger.length &&
+        booked.counts.pairedLiveFiles === 1 &&
+        booked.counts.inventories === 3 &&
+        booked.counts.dailyPrices === 1 &&
+        booked.counts.cancellationPolicies === 1 &&
+        booked.counts.cancellationFeeRules === 1 &&
+        unknown.decision === "preserve" &&
+        unknown.reasons.includes("provenance-unknown") &&
+        equal(
+          plan.media.sourceOrphans.map((file) => [file.key, file.decision]),
+          [[orphanKey, "review-isolate"]],
+        ) &&
+        readFileSync(join(source, orphanKey)).equals(Buffer.from(picture)) &&
+        sha256(dump()) === manifest.sqlSha256,
+      "cleanup dry-run did not preserve dependencies, exclude the orphan, or leave DB unchanged",
+    );
+    verify(restoredInventory, restoreRoot, mediaOriginal);
+    console.log(
+      `PASS #394 ${snapshot.slot} catalog plan matches restore, DB and Media unchanged`,
+    );
     const quantities = sql(
       "SELECT GROUP_CONCAT(reserved_quantity ORDER BY inventory_date) FROM room_inventories",
     );
