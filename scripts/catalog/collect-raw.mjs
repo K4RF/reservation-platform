@@ -43,7 +43,7 @@ export function localDirectory(root) {
   return root;
 }
 
-function readRegular(path) {
+export function readRegular(path) {
   const metadata = lstatSync(path);
   failUnless(metadata.isFile() && metadata.nlink === 1, "unsafe-artifact");
   return readFileSync(path);
@@ -83,7 +83,7 @@ function nextPage(pages, endpoint, pageSize, scope) {
   return { ...job, page: committed.length + 1 };
 }
 
-function nextJob(pages, { region, pageSize }) {
+export function nextJob(pages, { region, pageSize }) {
   const search = nextPage(pages, "searchStay2", pageSize, { region });
   if (search) return search;
   const accommodationIds = pages
@@ -164,6 +164,12 @@ function loadState(manifest, raw, spec, now) {
       pages: [],
     };
   }
+  const saved = verifySyntheticCheckpoint(text, spec);
+  for (const page of saved.pages) readCommittedPage(raw, page);
+  return saved;
+}
+
+export function verifySyntheticCheckpoint(text, spec) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -177,27 +183,29 @@ function loadState(manifest, raw, spec, now) {
       saved.classification === "synthetic" &&
       saved.provider === provider &&
       saved.contractVersion === contractVersion &&
-      JSON.stringify(saved.spec) === JSON.stringify(spec),
+      Array.isArray(saved.pages) &&
+      (spec === undefined ||
+        JSON.stringify(saved.spec) === JSON.stringify(spec)),
     "checkpoint-invalid-or-scope-changed",
   );
-  for (const page of saved.pages) {
-    failUnless(
-      typeof page.sha256 === "string" &&
-        /^[a-f0-9]{64}$/.test(page.sha256) &&
-        page.raw === "raw/" + page.sha256 + ".json",
-      "checkpoint-invalid",
-    );
-    try {
-      failUnless(
-        digest(readRegular(join(raw, page.sha256 + ".json"))) === page.sha256,
-        "raw-digest-mismatch",
-      );
-    } catch (error) {
-      if (error.code === "ENOENT") throw new CollectionError("raw-missing");
-      throw error;
-    }
-  }
   return saved;
+}
+
+export function readCommittedPage(raw, page) {
+  failUnless(
+    typeof page?.sha256 === "string" &&
+      /^[a-f0-9]{64}$/.test(page.sha256) &&
+      page.raw === "raw/" + page.sha256 + ".json",
+    "checkpoint-invalid",
+  );
+  try {
+    const bytes = readRegular(join(raw, page.sha256 + ".json"));
+    failUnless(digest(bytes) === page.sha256, "raw-digest-mismatch");
+    return bytes;
+  } catch (error) {
+    if (error.code === "ENOENT") throw new CollectionError("raw-missing");
+    throw error;
+  }
 }
 
 // Both quota and lock are scoped to a synthetic run. Never use this as an account-wide live ledger.

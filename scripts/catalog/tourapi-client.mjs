@@ -94,7 +94,7 @@ function providerFailure(code) {
   throw new CollectionError("provider-rejected");
 }
 
-function parsePage(text, job, pageSize) {
+export function parsePage(text, job, pageSize) {
   let root;
   try {
     root = JSON.parse(text);
@@ -162,7 +162,7 @@ function parsePage(text, job, pageSize) {
         job.endpoint === "detailImage2" && row.cpyrhtDivCd !== "Type1",
     };
   });
-  return { total, rows };
+  return { total, rows, items: item };
 }
 
 function retryDeadline(header, now) {
@@ -253,6 +253,7 @@ export function createTourApiClient({
         !/servicekey/i.test(text),
       "credential-in-response",
     );
-    return { ...parsePage(text, job, pageSize), source, bytes };
+    const { total, rows } = parsePage(text, job, pageSize);
+    return { total, rows, source, bytes };
   };
 }
