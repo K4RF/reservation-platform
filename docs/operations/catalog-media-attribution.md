@@ -1,0 +1,75 @@
+# 외부 카탈로그 사진 검토와 공개 출처 표시 (#397)
+
+현재 실행 범위는 **합성 정규화 결과의 읽기 전용 검토**와 격리 환경의 다운로드·업로드 검증이다.
+[#401](https://github.com/K4RF/reservation-platform/issues/401)의 실제 공급자, 파일별 권한 및 승인 표본이
+확정되지 않아 실제 사진 가져오기·배포는 시작하지 않는다. 기존 ADMIN의 수동 앨범 관리와 공개 Media GET은
+유지하고, 다운로드나 임의 URL 입력을 받는 앱 API는 추가하지 않았다.
+
+## 파일별 승인과 소유자 확인
+
+1. [#396 정규화 결과](catalog-normalization.md)의 숙소 또는 객실 키가 하나만 존재하고 `valid`인지 확인한다.
+   같은 이름, 지역, 파일명, 제3자 페이지에 같이 실렸다는 사실만으로 객실과 연결하지 않는다.
+   사진이 가리키는 대상을 수동 확인한 기록(`matchRef`)과 정확한 ADMIN 대상 종류/ID를 연결한다.
+2. 파일의 원본 URL, 제목, 공개 저작자 표기, 라이선스, 확인 UTC 시각, 용도 조건과 별도 권리 증거(`evidenceRef`)를
+   검토한다. 보존·공개·재인코딩·리사이즈·표시 크롭을 **모두** 허용한 것이 확인돼야 한다.
+   증거 ID는 권리 자동 검증이나 법적 허가를 뜻하지 않는다. 원문 동의서·연락처는 별도 보호 경로에 남긴다.
+3. 승인된 바로 그 바이트의 SHA-256을 기록한다. 제공자 권리 기록·사진 내용·확인한 바이트의 짝이 바뀌면
+   새 검토가 필요하다. 사진 없는 대상은 이미지 미제공 상태를 유지한다.
+
+| 출처 | 이번에 준비한 허용 범위 |
+| --- | --- |
+| TourAPI | [서비스 조건](https://www.data.go.kr/data/15101578/openapi.do?recommendDataYn=Y)과 개별 파일의 [공공누리 1유형](https://www.kogl.or.kr/info/licenseType1.do) 표기·권리를 확인한다. CI/BI 사용이나 제3자 권리를 자동 허용하지 않는다. [공공누리 3유형](https://www.kogl.or.kr/info/licenseType3.do)은 변경 제한으로 현재 재인코딩/크롭 경로에 넣지 않는다. |
+| Wikimedia Commons | [파일별 라이선스와 저작자/원본 출처](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia)가 검토된 CC BY 4.0만 이 계약에 포함한다. 미확인, ND, NC 및 CC BY-SA는 현재 경로에서 제외한다. BY-SA의 변형물 동일조건 처리 같은 별도 의무를 이번에 검증하지 않았다. |
+| 다른 출처 | OSM은 위치 보완 후보이며 사진 권리 근거가 아니다. 숙소 공식 사진도 권한과 해당 파일 조건을 별도로 증명하고 지원 계약을 추가하기 전에는 사용하지 않는다. |
+
+## 오프라인 계획과 다운로드 경계
+
+`node scripts/catalog/media-intake.mjs plan <normalized-id> <review-id>`는
+`.local/catalog-normalized/<normalized-id>/{manifest,normalized}.json`과
+`.local/catalog-media-reviews/<review-id>.json`을 사용한다. 결과는 stdout에서 합성 행의 준비/제외 사유만 보여 준다.
+Raw, normalized 결과, 서비스 DB, 실제 Media 파일과 볼륨은 변경하지 않으며 `live`는 거절한다.
+합성 Dataset과 키는 실제 배포나 ADMIN 등록 입력이 아니다.
+
+리뷰 파일은 버전 1, `classification: "synthetic"`, `datasetSha256`(정규화 manifest의 normalizedSha256),
+`images` 배열을 사용한다. 각 행에는 다음을 명시한다.
+
+- `assetId`, `owner: { type, id, key }`(기존 대상 종류/ID와 #396 키), `altText`
+- `downloadUrl` (원본 바이트), `source` (공개 권리 페이지)
+- `rights: { title, author, license, checkedAt, evidenceRef, matchRef, sha256, storageAllowed,
+  publishAllowed, reencodeAllowed, resizeAllowed, cropAllowed }`
+
+입력 해시·범위·권리가 맞지 않으면 계획에서 제외한다. 동일 소유자에서 원본 SHA-256 또는 asset ID가 중복되면
+임의 선택 없이 보류한다. 서로 다른 소유자가 각각 근거를 갖춘 같은 바이트를 사용하는 경우 공유 저장 키를 만들지 않는다.
+
+다운로더는 별도 스크립트 모듈로만 존재한다. 현재 후보는 TourAPI 이미지 호스트 `tong.visitkorea.or.kr`,
+Commons 이미지 호스트 `upload.wikimedia.org` 한정이다. 와일드카드·IP URL·임의 포트·인증 정보·query를
+허용하지 않고 기본 TLS 검증을 유지한다. 최대 두 번의 이동마다 URL과 DNS를 재검사하고, 검증한 공인 IPv4로
+연결을 고정한다. private/loopback/link-local/예약 범위 및 IPv6는 거절한다. 요청 전체 최대 5초, JPEG/PNG MIME과
+헤더/치수, 10MiB·8192px·16M픽셀, 원본 SHA-256을 검사한다. 헤더 검사는 완전 디코딩이 아니다.
+실제 연결 허용은 #401 이후 공급자·호스트·[호출량/식별 지침](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)
+및 egress 정책을 재검토한 다음 별도 작업에서 추가한다.
+
+## 기존 ADMIN 저장과 공개 표시
+
+- 서버는 기존 ADMIN multipart와 강한 If-Match를 사용한다. 승인된 속성만 버전 접두어 `media-credit-v1:`를 붙인
+  JSON으로 기존 `rightsRecord`에 보관하고, `source`에는 지원 출처 페이지 URL을 넣는다. 기존 자유 형식 기록은
+  그대로 유지하고 공개하지 않는다. 구조화된 레코드는 승인 항목, 소유자 종류/ID 및 업로드한 **재인코딩 전**
+  SHA-256이 일치하지 않으면 `MEDIA_009`로 거절된다. 사진 없는 레코드에 크레딧만 덧붙일 수 없다.
+- 구조화된 사진은 메타데이터 PUT으로 alt만 수정할 수 있다. 같은 소유자 안에서 구조화된 원본 해시가 이미 있으면
+  `MEDIA_010`이다. 다른 소유자는 승인된 각자의 소유자 기록, 별도의 ID·UUID 파일을 사용한다. 레거시 파일이나
+  인코딩만 바뀐 동일 픽셀까지 전역 중복 판정하는 계약은 아니다.
+- 기존 [파일 수명주기](../architecture/media-management.md)의 decode/재인코딩, 소유자별 최대20장, precommit intent,
+  실패 시 정리, 참조 확인 후 삭제, after-commit owner cache eviction을 그대로 사용한다.
+  예약·검색·스키마/캐시 prefix를 바꾸지 않는다. 외부 사진을 등록하기 전 모든 읽기 인스턴스가 attribution 필드를
+  지원해야 하고, DB/응답을 우회한 파일 복사나 직접 SQL 삽입은 사용하지 않는다.
+- 공개 `MediaResponse.attribution`에는 제목·저작자·라이선스·출처 페이지 URL만 내려간다. 내부 증거, 체크섬, 권리
+  원문, 저장 키는 전달하지 않는다. 카드는 사진이 로드된 경우에만 짧은 크레딧, 기존 전체/객실 Gallery는 제목·변경 안내,
+  원본과 라이선스 링크를 표시한다. 이미지 자체의 URL은 기존 same-origin Media ID를 유지한다. 미제공·로드 실패는 대체
+  UI를 보여주고 링크도 숨긴다. Gallery 열기·대표 순서·예약 선택이나 포커스 계약은 바꾸지 않는다.
+
+## 재현과 검증 경계
+
+합성 HTTP 서버로 승인된 이동, 주소 검증, 크기·형식·시간·해시 거절을 검증한다.
+`node --test scripts/catalog/media-intake.test.mjs` 및 Backend Media 전용 스위트, Frontend 테스트와 빌드를 실행한다.
+저장 실패/DB 실패, 같은 파일을 가진 다른 소유자의 참조 보호, 캐시 갱신은 각각 격리 테스트에서 확인한다.
+실제 외부 승인 파일·운영 호출·사용자 최종 UI 검수는 포함하지 않는다.
