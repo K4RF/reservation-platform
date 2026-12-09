@@ -1,7 +1,14 @@
-import type { MediaResponse } from '../api/media'
+import type { MediaAttribution, MediaResponse } from '../api/media'
 import type { MediaAlbum, MediaOwner } from '../api/adminMedia'
 
 // Contract fixtures only. No real property photo/URL/rights claim.
+export const fixtureCredit: MediaAttribution = {
+  title: '격리 검증용 픽셀',
+  author: '합성 테스트 작성자',
+  license: 'CC_BY_4_0',
+  sourceUrl: 'https://commons.wikimedia.org/wiki/File:Synthetic_397_fixture.png',
+}
+
 export function media(id = 1, sortOrder = 0): MediaResponse {
   return {
     mediaId: id,

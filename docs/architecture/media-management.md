@@ -63,6 +63,8 @@ Revision은 owner·정렬·ID·metadata의 SHA-256 fingerprint이지 영속 증�
 - Servlet은 파일10MB/요청11MB로 제한한다. 초과도 공통 JSON 형태의400 `MEDIA_003`이다.
   `metadata`는 altText1–300, source1–500, rightsRecord1–1000자 필수다.
   기록은 사용 허가를 자동 입증하지 않으므로 업로더가 실제 권리/동의를 확인해야 한다.
+  [#397 외부 사진](../operations/catalog-media-attribution.md)의 구조화된 사용권 기록은 정확한 대상과
+  재인코딩 전 원본 SHA-256으로 검증하며, 기존 자유 형식 사진의 기록이나 권한을 변경하지 않는다.
 - 서버가 UUID key를 만든다. 사용자 경로/원격 URL fetch/기존 URL 연결 API가 없다.
   업로드 자체가 해당 소유자에 연결하며 다른 소유자 사진을 ID만으로 가져오지 않는다.
 - `MEDIA_STORAGE_ROOT` 아래 CREATE_NEW로 저장한다. 이미 존재하는 파일을 덮어쓰지 않으며

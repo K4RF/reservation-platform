@@ -167,17 +167,19 @@ class MediaManagementIntegrationTest {
 
 	@Test
 	void rollsBackDatabaseOnStorageFailureAndCleansFileOnDatabaseFailure() throws Exception {
-		String base = base();
+		var owner = accommodations.saveAndFlush(accommodation());
+		String base = "/api/v1/accommodations/" + owner.getId() + "/media";
+		var reviewed = attributedPart(attributed(junsik.reservation.enums.MediaOwnerType.ACCOMMODATION, owner.getId(), png()));
 		String initial = tag(base);
 		doThrow(new IOException("injected write failure")).when(storage).write(anyString(), any(byte[].class));
-		mvc.perform(multipart(base).file(file()).file(metadata()).header("Authorization", admin()).header("If-Match", initial))
+		mvc.perform(multipart(base).file(file()).file(reviewed).header("Authorization", admin()).header("If-Match", initial))
 				.andExpect(status().isServiceUnavailable());
 		assertThat(tag(base)).isEqualTo(initial);
 		reset(storage);
 		doThrow(new org.springframework.dao.DataIntegrityViolationException("injected DB failure")).when(media).saveAndFlush(any(CatalogMedia.class));
 		long filesBefore;
 		try (var files = Files.list(ROOT)) { filesBefore = files.count(); }
-		mvc.perform(multipart(base).file(file()).file(metadata()).header("Authorization", admin()).header("If-Match", initial))
+		mvc.perform(multipart(base).file(file()).file(reviewed).header("Authorization", admin()).header("If-Match", initial))
 				.andExpect(status().isInternalServerError());
 		try (var files = Files.list(ROOT)) { assertThat(files.count()).isEqualTo(filesBefore); }
 		assertThat(tag(base)).isEqualTo(initial);

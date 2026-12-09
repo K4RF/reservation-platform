@@ -108,7 +108,7 @@ function PhotoBrowser({
   const current = images[index]
   return (
     <div className="catalog-photo-browser" role="region" aria-label={`${label} 탐색`}>
-      <CatalogImage image={current} priority className="catalog-photo-full" />
+      <CatalogImage image={current} priority className="catalog-photo-full" creditLinks />
       <p role="status">
         {index + 1} / {images.length} · {current.altText}
       </p>
