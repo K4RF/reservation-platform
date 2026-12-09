@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { normalizeSynthetic } from "../catalog/normalize-rules.mjs";
 
 // Additional fixtures belong only to run.mjs's fresh database. Keep the core smoke catalog unchanged.
 export async function verifyLocations({
@@ -268,6 +269,71 @@ export async function verifyLocations({
     "selected region pagination metadata",
   );
   only(page, [first], "selected region stable result order on page two");
+  // Probe #396 candidates only in this runner's disposable stack. Never submit review artifacts.
+  const boundaries = [
+    ["11110", "종로"],
+    ["26350", "해운대"],
+    ["28185", "연수"],
+    ["50130", "서귀포"],
+    ["51150", "강릉"],
+    ["47130", "경주"],
+  ];
+  const mapped = normalizeSynthetic({
+    accommodations: boundaries.map(([code], index) => ({
+      provider: "integration-fixture",
+      contentId: String(index + 1),
+      location: { provinceCode: code.slice(0, 2), districtCode: code.slice(2) },
+      name: `Normalized fixture ${index + 1}`,
+      description: "Synthetic",
+      address: "Isolated fixture address",
+      checkInTime: "15:00",
+      checkOutTime: "11:00",
+    })),
+    rooms: [],
+  });
+  for (const [index, row] of mapped.accommodations.entries()) {
+    check(
+      row.status === "valid" && !mapped.publishable,
+      "synthetic normalized boundary validation",
+    );
+    const { country, city, region } = row.fields;
+    const created = id(
+      (
+        await request("/accommodations", {
+          method: "POST",
+          token: admin,
+          expected: 201,
+          body: row.fields,
+        })
+      ).data.accommodationId,
+    );
+    const q = boundaries[index][1];
+    const candidate = (await options(q)).find(
+      ({ type, searchParams }) =>
+        type === "REGION" &&
+        searchParams.country === country &&
+        searchParams.city === city &&
+        searchParams.region === region &&
+        searchParams.status === active,
+    );
+    check(
+      candidate && ids(await list(candidate.searchParams)).includes(created),
+      "normalized canonical tuple round-trips from a short region suggestion",
+    );
+    check(
+      ids(await list({ destination: q, status: active })).includes(created),
+      "normalized region matches a free destination",
+    );
+    check(
+      !ids(await list({ country, city, region: q, status: active })).includes(
+        created,
+      ),
+      "short alias is not an exact stored region",
+    );
+  }
+  console.log(
+    "PASS normalized synthetic locations: six boundary tuples, exact vs free text and suggestion round-trips",
+  );
   console.log(
     "PASS location search keywords, exact candidate round-trips, dedup/order/cap, legacy and dated availability",
   );
