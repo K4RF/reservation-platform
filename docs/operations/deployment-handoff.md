@@ -29,6 +29,8 @@ v0.7.0의 **격리 검증 결과**를 인계한다. 이 문서는 배포 승인,
 
 ## 데이터·복구·관측 — 운영/DB 담당자
 
+- [ ] 실제 숙소 카탈로그를 공개하는 배포라면 [#402 Dataset 인계](catalog-release-handoff.md)의 승인·버전·해시와
+  별도 DB/Media 복원 결과를 확보한다. 합성 검증이나 공급자 명세 검토를 실제 데이터 준비 완료로 간주하지 않는다.
 - [ ] [Flyway 절차](../erd/schema-migration.md)로 **별도 복원본**에서 정확한 스키마를 먼저 판정한다. 변경 전 DB와 Media 짝 백업을 확보하고
   격리 복원에서 구조/이력/데이터가 일치하는지 확인한다. 운영 앱의 `validate`는 기준선/DDL/repair 실행을 대신하지 않는다.
   새 버전으로 바꾸기 전 구·신 Publisher/Writer 혼용을 피하고 [Outbox 전환 기준](../adr/009-outbox-aggregate-ordering.md)을 따른다.
