@@ -702,6 +702,6 @@ export async function verifyBackupRestore({
     );
   }
   console.log(
-    `PASS paired MySQL/Media restore, V4 + HTTP/Redis and Kafka boundaries (${((performance.now() - drillStarted) / 1000).toFixed(1)}s)`,
+    `PASS paired MySQL/Media restore, managed V${early.checkpoint.schema} + HTTP/Redis and Kafka boundaries (${((performance.now() - drillStarted) / 1000).toFixed(1)}s)`,
   );
 }
