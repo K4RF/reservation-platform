@@ -128,8 +128,8 @@ export async function verifyCatalogReleaseBoundaries({
   const held = review("held", snapshot.normalized);
   const plan = await cli(["plan", held]);
   assert.equal(plan.code, 0, plan.error);
-  assert.equal(plan.value.counts.EXCLUDE, 6);
-  assert.equal(plan.value.counts.CREATE, 0);
+  // The planner reports only actions present in this plan, not zero-valued keys.
+  assert.deepEqual(plan.value.counts, { EXCLUDE: 6 });
   assert.equal(
     checkpointed(),
     baseline.count,
