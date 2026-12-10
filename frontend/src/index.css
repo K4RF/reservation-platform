@@ -1490,6 +1490,14 @@ legend {
 .accommodation-detail-page :is(h2[tabindex], h3[tabindex]) {
   scroll-margin-top: var(--space-6);
 }
+.catalog-demo-notice {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-description);
+  max-inline-size: 65ch;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .detail-policy-note,
 .selection-panel-notice {
   color: var(--color-text-muted);

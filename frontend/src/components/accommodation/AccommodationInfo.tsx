@@ -4,6 +4,7 @@ import { getBookingPolicy } from '../../api/bookingPolicy'
 import { useDetailQuery } from '../../pages/useDetailQuery'
 import { BookingPolicyReadout } from './BookingPolicyReadout'
 import { toAccommodationCard } from './accommodationView'
+import { CatalogDemoNotice } from '../ui/CatalogDemoNotice'
 
 export function AccommodationTitle({ accommodation }: { accommodation: AccommodationResponse }) {
   const card = toAccommodationCard(accommodation)
@@ -12,6 +13,7 @@ export function AccommodationTitle({ accommodation }: { accommodation: Accommoda
       <p className="eyebrow">A CONSIDERED STAY</p>
       <h1>{card.name}</h1>
       <p>{card.shortLocation}</p>
+      <CatalogDemoNotice context="detail" />
       {accommodation.status === 'INACTIVE' && <p className="catalog-status">운영 중지</p>}
     </header>
   )
@@ -70,7 +72,11 @@ export function AccommodationOperatingInfo({
         </div>
       </dl>
       <BookingPolicyReadout state={state} retry={retry} />
-      <p>예약 정책 안내는 객실 재고나 예약 확정을 보장하지 않습니다.</p>
+      {state.status === 'success' && state.data && (
+        <p>
+          저장된 데모 예약 정책입니다. 실제 숙소의 운영 정책이나 객실 가용성을 보장하지 않습니다.
+        </p>
+      )}
       <p className="detail-policy-note">
         기본 1박 가격·날짜별 예상 요금은 확정 금액이 아닙니다. 예약 시 최종 금액과 가용성을 다시
         확인합니다.

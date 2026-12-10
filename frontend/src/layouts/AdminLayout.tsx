@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router'
 import { adminSections, adminSectionPath } from '../app/adminSections'
 import { routePaths } from '../app/routePaths'
+import { CatalogDemoNotice } from '../components/ui/CatalogDemoNotice'
 
 // Mounted only below the existing ADMIN ProtectedRoute; never a second authentication store.
 export function AdminLayout() {
@@ -52,6 +53,7 @@ export function AdminLayout() {
           </Link>
         </aside>
         <div className="admin-content">
+          <CatalogDemoNotice context="admin" />
           <Outlet />
         </div>
       </div>

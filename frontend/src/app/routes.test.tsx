@@ -130,6 +130,7 @@ describe('AppRoutes', () => {
     vi.stubGlobal('fetch', fetch)
     renderAt('/')
     const card = await screen.findByRole('link', { name: '서울 호텔' })
+    expect(screen.getByText(/숙소 제휴를 의미하지 않으며/)).toBeTruthy()
     expect(card.getAttribute('href')).toBe(explorationDetailPath(7, ''))
     expect(within(card).getByText('서울특별시 · 강남구')).toBeTruthy()
     expect(within(card).queryByText(accommodation.description)).toBeNull()
