@@ -357,4 +357,13 @@ export async function verifyCatalogImport({
     eligible,
     stale: first,
   });
+  const { verifyCatalogReleaseBoundaries } =
+    await import("./catalog-release-rehearsal.mjs");
+  await verifyCatalogReleaseBoundaries({
+    cli,
+    sql,
+    scratch,
+    mediaRoot,
+    protectedTables,
+  });
 }

@@ -64,7 +64,7 @@ jobs:
         with:
           node-version: "24.19.0"
 
-      - name: Verify catalog import and demo inventory on an isolated stack
+      - name: Verify catalog import, demo inventory and release boundaries on an isolated stack
         working-directory: .
         run: node scripts/integration/run.mjs --catalog-import
 
@@ -90,6 +90,7 @@ jobs:
           node --check scripts/integration/backup-restore.mjs
           node --check scripts/integration/catalog-import.mjs
           node --check scripts/integration/catalog-demo.mjs
+          node --check scripts/integration/catalog-release-rehearsal.mjs
           node --test load-test/*.test.mjs scripts/catalog/*.test.mjs scripts/media/*.test.mjs scripts/integration/backup-evidence.test.mjs
 
       - name: Evaluate dashboard and alert PromQL fixtures
