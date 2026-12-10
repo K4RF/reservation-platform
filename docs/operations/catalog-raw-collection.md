@@ -1,7 +1,7 @@
 # 외부 숙소 카탈로그 Raw 수집 준비 (#395)
 
 **현재 실행 가능한 범위는 합성 데이터 전용 수동 CLI다.** 실제 공급자 선택·인증 표본·계정별 호출 한도·저장 및
-이용권리는 선행 [#401](https://github.com/K4RF/reservation-platform/issues/401)에서 확정해야 한다. 현재
+이용권리는 [#401 공급자 검토](catalog-source-review.md)를 토대로 승인된 표본에서 확정해야 한다. 현재
 검증 기준은 공개 문서와 저장소에서 관리하는 합성 응답이다. `live` 명령은 API 키가 환경에 있어도
 호출 전에 거절한다. 실제 API를 호출하거나 원본을 보존·배포한 결과는 없다.
 실제 배포 Dataset 생성·교체는 [#402](https://github.com/K4RF/reservation-platform/issues/402) 범위다.
@@ -21,7 +21,7 @@
 | `detailImage2` | `contentId`와 `imageYN=Y`로 이미지 메타데이터·공공누리 표시 조회. 응답 속 URL을 따라가거나 이미지를 받지 않는다. |
 | `ldongCode2` / `areaBasedSyncList2` | 법정동 코드/동기화 후보. 코드를 추정하거나 비표출·변경 응답을 삭제 신호로 적용하지 않는다. 이 버전은 두 엔드포인트를 호출하지 않는다. |
 
-공개 요청 명세와 **응답 샘플 가정**은 구분한다. 합성 계약의 `response.header.resultCode`,
+공개 요청·Swagger 스키마와 **실제 응답 형식**은 구분한다. 합성 계약의 `response.header.resultCode`,
 `response.body.pageNo/numOfRows/totalCount/items.item`, `contentid`, `modifiedtime`, 반복정보
 `roomcode`, 이미지 `serialnum/cpyrhtDivCd`는 #401 인증 표본에 맞춰 검토해야 한다. 응답의 수정시각은
 원본 문자열(없으면 null)로 남기며 시간대를 추정하지 않는다. 표시명·순번은 ID 대체재가 아니다.
