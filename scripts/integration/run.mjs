@@ -408,7 +408,7 @@ try {
     );
     if (
       result.status !== 0 ||
-      result.stdout.trim().split(/\r?\n/).at(-1) !== "MANAGED_V5"
+      result.stdout.trim().split(/\r?\n/).at(-1) !== "MANAGED_V6"
     )
       throw new Error(`Isolated schema ${action} failed`);
   };
@@ -464,17 +464,19 @@ try {
     const { verifyCatalogImport } = await import("./catalog-import.mjs");
     schema("migrate");
     const token = randomBytes(16).toString("hex");
-    sql(`INSERT INTO catalog_import_guard (id, fixture_token) VALUES (1,'${token}');`);
+    sql(
+      `INSERT INTO catalog_import_guard (id, fixture_token) VALUES (1,'${token}');`,
+    );
     const creds = projects.get(activeProject),
       mediaRoot = join(scratch, "media");
     mkdirSync(mediaRoot);
     await startBackend(mediaRoot, true);
-    const cli = (args, scope = token) =>
+    const runCatalogCommand = (main, args, scope = token) =>
       new Promise((resolve, reject) => {
         const child = spawn(
           javaExecutable,
           launcherArgs(
-            "junsik.reservation.service.catalogimport.CatalogImportCli",
+            "junsik.reservation.service.catalogimport." + main,
             args,
           ),
           {
@@ -518,7 +520,14 @@ try {
           });
         });
       });
-    await verifyCatalogImport({ cli, sql, apiOrigin, scratch, mediaRoot });
+    await verifyCatalogImport({
+      cli: (args, scope) => runCatalogCommand("CatalogImportCli", args, scope),
+      demo: (args, scope) => runCatalogCommand("CatalogDemoCli", args, scope),
+      sql,
+      apiOrigin,
+      scratch,
+      mediaRoot,
+    });
   } else if (mediaRelocation) {
     const { verifyMediaRelocation } = await import("./media-relocation.mjs");
     await verifyMediaRelocation({

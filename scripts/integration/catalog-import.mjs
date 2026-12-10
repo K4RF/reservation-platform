@@ -54,6 +54,7 @@ const protectedTables = [
 
 export async function verifyCatalogImport({
   cli,
+  demo,
   sql,
   apiOrigin,
   scratch,
@@ -339,4 +340,21 @@ export async function verifyCatalogImport({
   console.log(
     "PASS #398 administrator edits, stale manifests, media failure/resume, warm detail and reserved history",
   );
+
+  const { verifyCatalogDemo } = await import("./catalog-demo.mjs");
+  const eligible = fixture(5, [ac()], [rm({ name: fresh.name })]);
+  check(
+    (await apply(eligible, await plan(eligible))).code === 0,
+    "eligible import completed",
+  );
+  await verifyCatalogDemo({
+    demo,
+    sql,
+    apiOrigin,
+    scratch,
+    roomId,
+    accommodationId,
+    eligible,
+    stale: first,
+  });
 }

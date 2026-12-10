@@ -156,7 +156,7 @@ public class CatalogImportService {
 		}
 	}
 
-	private static boolean lock(Connection connection, boolean acquire) throws SQLException {
+	static boolean lock(Connection connection, boolean acquire) throws SQLException {
 		try (var statement = connection.prepareStatement(acquire ? "SELECT GET_LOCK(?, 5)" : "SELECT RELEASE_LOCK(?)")) {
 			statement.setString(1, LOCK);
 			try (var result = statement.executeQuery()) { return result.next() && result.getInt(1) == 1; }
