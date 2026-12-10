@@ -35,7 +35,7 @@ const accommodation = (id) => ({
   cancellationFeeRules: 2,
 });
 
-function fixture(t) {
+function fixture(t, schema = 4) {
   const root = mkdtempSync(join(tmpdir(), "catalog-plan-"));
   t.after(() => rmSync(root, { recursive: true }));
   const source = join(root, "source"),
@@ -95,7 +95,7 @@ function fixture(t) {
       key: liveKey,
     },
   ];
-  const checkpoint = { schema: 4 };
+  const checkpoint = { schema };
   const backup = {
     ...seal("SQL bytes", media, "2026-12-09T00:00:00.000Z", checkpoint),
     checkpoint,
@@ -175,6 +175,15 @@ test("CLI requires explicit offline confirmation and emits a local dry-run witho
     cliInputs.slice(0, 5).map((file) => readFileSync(file, "utf8")),
     before,
   );
+});
+
+test("accepts sealed V5 and V6 restores but still rejects unknown backup schemas", (t) => {
+  for (const schema of [5, 6]) {
+    const { run } = fixture(t, schema);
+    assert.equal(run().targets.length, 4);
+  }
+  const { run } = fixture(t, 7);
+  assert.throws(() => run(), /Audit inputs do not match/);
 });
 
 test("keeps reservation descendants and exact BIGINT ID; only an explicit reviewed mock is a candidate", (t) => {

@@ -8,7 +8,7 @@
 
 - MySQL: 회원·예약·숙박일 가격/취소 스냅샷·재고 Version·카탈로그·`media_file_cleanup`,
   `flyway_schema_history`, `reservation_creation_claims`, Outbox와 Consumer 원장,
-  V5 카탈로그 외부 ID·체크포인트·scope 테이블을 **같은 스키마**에 보존한다. 운영 scope 토큰은 발급하지 않는다.
+  V5 카탈로그 외부 ID·체크포인트·scope와 V6 데모 준비 원장을 **같은 스키마**에 보존한다. 운영 scope 토큰은 발급하지 않는다.
   `mysql` 시스템 테이블·계정/GRANT·JWT/OAuth/DB/TLS 자격증명·다른 스키마는 제외한다.
   계정과 권한은 [운영 설정](../architecture/production-configuration.md)대로 재프로비저닝한다.
 - Media: [#382 체크섬 절차](../architecture/media-storage-persistence.md)에 따라 live 파일·존재하는 cleanup 대상,

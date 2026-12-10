@@ -4,6 +4,7 @@ import { getReservation } from '../api/reservation'
 import { useDetailQuery } from './useDetailQuery'
 import { ErrorState } from '../components/ui/ErrorState'
 import { LoadingState } from '../components/ui/LoadingState'
+import { CatalogDemoNotice } from '../components/ui/CatalogDemoNotice'
 import { formatMinorUnits, toMinorUnits } from '../utils/money'
 import { routePaths } from '../app/routePaths'
 import { BookingResultCatalog } from '../components/booking/BookingResultCatalog'
@@ -25,6 +26,7 @@ function BookingComplete({ id }: { id: number }) {
         <p className="booking-eyebrow">YOUR RESERVATION</p>
         <h1>예약 결과 확인</h1>
         <p>머무를 일정과 예약 내역을 확인하세요.</p>
+        <CatalogDemoNotice context="result" />
       </header>
       {state.status === 'loading' && (
         <LoadingState message="서버의 예약 결과를 확인하고 있습니다." />
@@ -83,9 +85,6 @@ function BookingComplete({ id }: { id: number }) {
               )}
             </section>
           </div>
-          <p className="booking-note">
-            서버에 저장된 예약 결과입니다. 결제 완료를 의미하지 않습니다.
-          </p>
         </>
       )}
       <nav className="action-group booking-result-actions" aria-label="예약 결과 다음 단계">

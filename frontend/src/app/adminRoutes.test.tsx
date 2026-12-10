@@ -55,6 +55,7 @@ describe('Admin shared layout and existing role guard', () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     renderAt()
+    expect(screen.getByText(/숙소가 판매하는 요금이나 재고와 연동되지 않습니다/)).toBeTruthy()
     const areas = screen.getByRole('list', { name: '지원하는 관리 작업' })
     expect(
       within(areas)

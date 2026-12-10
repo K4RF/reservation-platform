@@ -11,6 +11,7 @@ import {
   type GuestErrors,
 } from './bookingState'
 import { ErrorState } from '../ui/ErrorState'
+import { CatalogDemoNotice } from '../ui/CatalogDemoNotice'
 import { BookingSubmit } from './BookingSubmit'
 
 export function BookingFlow({
@@ -106,6 +107,7 @@ function BookingInput({
         <h1 id="booking-stage-title" ref={stageTitle} tabIndex={-1}>
           머무름을 준비하세요
         </h1>
+        <CatalogDemoNotice context="booking" />
         <ol className="booking-steps" aria-label="예약 입력 진행 단계">
           <li aria-current={state.step === 'input' ? 'step' : undefined}>1. 투숙객 입력</li>
           <li aria-current={state.step === 'review' ? 'step' : undefined}>2. 최종 확인</li>

@@ -37,6 +37,7 @@ describe('AccommodationSearchPage with the real API client', () => {
     vi.stubGlobal('fetch', mock)
     renderPage()
     await screen.findByRole('link', { name: '서울 호텔' })
+    expect(screen.getByText(/숙소 제휴를 의미하지 않으며/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /^필터/ }))
     fireEvent.change(screen.getByLabelText('숙소명'), { target: { value: '미제출' } })
     act(() => {

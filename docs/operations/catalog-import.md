@@ -16,7 +16,7 @@ Pop-Location
 node scripts/integration/run.mjs --catalog-import
 ```
 
-실행기는 해당 실행에만 속한 DB/Redis/Kafka/Media로 V5를 검증한다. Java `CatalogImportCli`는 loopback
+실행기는 해당 실행에만 속한 DB/Redis/Kafka/Media로 V5 가져오기와 [V6 데모 준비](catalog-demo.md)를 차례로 검증한다. Java `CatalogImportCli`는 loopback
 `reservation_integration`, 성공한 V5 이력과 해당 DB에 등록된 실행 토큰을 모두 먼저 확인한다.
 개발 `.env`나 공유/운영 DB를 받지 않는다. 검증에 성공하면 잠깐 열리는 loopback Spring context에서
 기존 JPA·Redis·Media 계약을 재사용하며, 출판·소비·cleanup 일정은 실행하지 않는다.

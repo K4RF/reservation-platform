@@ -67,7 +67,7 @@ class ReservationRequestIdempotencyHttpTest {
 	@Test
 	void durableClaimAcrossTwoNodesAndRestartControlsHttpAndCommitOutcomes() throws Exception {
 		var settings = new SchemaMigration.Settings(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword(), SCHEMA);
-		assertThat(new SchemaMigration(settings).run("migrate")).isEqualTo("MANAGED_V5");
+		assertThat(new SchemaMigration(settings).run("migrate")).isEqualTo("MANAGED_V6");
 		String savedKey;
 		String savedOwner;
 		long savedId;

@@ -56,7 +56,7 @@ describe('completion owner lookup', () => {
     expect(actions.getByRole('link', { name: '내 예약 목록 확인' }).getAttribute('href')).toBe(
       '/reservations',
     )
-    expect(screen.getByText(/결제 완료를 의미하지 않습니다/)).toBeTruthy()
+    expect(screen.getByText(/실제 숙소에 예약이 접수되거나 결제가 발생하지 않습니다/)).toBeTruthy()
     expect(mock.mock.calls[0][1].method).toBe('GET')
     await screen.findByRole('heading', { name: accommodation.name })
     expect(mock.mock.calls.map(([url]) => url)).toEqual([

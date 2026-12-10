@@ -13,6 +13,7 @@ import { AccommodationSearchSummary } from '../components/accommodation/Accommod
 import { toAccommodationCard } from '../components/accommodation/accommodationView'
 import { ErrorState } from '../components/ui/ErrorState'
 import { LoadingState } from '../components/ui/LoadingState'
+import { CatalogDemoNotice } from '../components/ui/CatalogDemoNotice'
 import {
   defaultSearchQuery,
   parseSearchQuery,
@@ -79,6 +80,7 @@ export function AccommodationSearchPage() {
           A place to be.
         </h1>
         <p>머물고 싶은 곳을, 당신의 속도로 찾아보세요.</p>
+        <CatalogDemoNotice context="browse" />
       </header>
       <AccommodationSearchForm
         key={queryKey}

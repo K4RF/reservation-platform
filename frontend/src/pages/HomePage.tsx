@@ -6,6 +6,7 @@ import { parseSearchQuery, toSearchParams } from '../components/accommodation/se
 import { applyDestination, destinationDraft } from '../components/accommodation/searchLocation'
 import { CompactSearchBar } from '../components/room/CompactSearchBar'
 import { HomeCatalog } from '../components/accommodation/HomeCatalog'
+import { CatalogDemoNotice } from '../components/ui/CatalogDemoNotice'
 import heroLarge from '../assets/brand/home-a1-1600.webp'
 import heroSmall from '../assets/brand/home-a1-800.webp'
 
@@ -110,6 +111,7 @@ export function HomePage() {
             전체 숙소 →
           </Link>
         </div>
+        <CatalogDemoNotice context="browse" />
         <HomeCatalog />
       </section>
       {state.status === 'authenticated' && (

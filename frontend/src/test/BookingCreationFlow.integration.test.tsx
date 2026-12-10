@@ -131,6 +131,7 @@ function mockApi(
 async function searchToDetail() {
   fireEvent.click(await screen.findByRole('link', { name: '서울 호텔' }))
   await screen.findByRole('heading', { name: '서울 호텔', level: 1 })
+  expect(screen.getByText(/날짜는 숙소 시간대 기준/)).toBeTruthy()
   await screen.findByRole('button', { name: '숙박 날짜 선택' })
 }
 describe('authenticated booking creation flow (HTTP boundary mocks)', () => {
@@ -353,6 +354,7 @@ describe('authenticated booking creation flow (HTTP boundary mocks)', () => {
     expect((screen.getByLabelText('여행지') as HTMLInputElement).value).toBe('서울특별시')
     fireEvent.click(screen.getByRole('button', { name: '앞으로가기' }))
     await reachReview('280,000.65')
+    expect(screen.getByText(/투숙객 정보에는 테스트 값만 입력하세요/)).toBeTruthy()
     expect(screen.getByText('날짜별 요금')).toBeTruthy()
     expect(screen.getByText('기본 요금')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '예약 생성' }))
