@@ -28,6 +28,9 @@ Home/Search의 공통 목적지 입력은 후보의 `displayName`을 표시하�
 
 ## 데이터와 실패 복구
 
+- [예약 데모 (#399)](../operations/catalog-demo.md): 카탈로그 정보와 시뮬레이션용 요금·가용성·예약 정책을 구분한다.
+  Home/Search에서 제휴·실예약·결제를 오인하지 않게 안내하고, Booking 확인/결과에서도 데모임을 표시한다.
+  Admin 값은 숙소의 판매 시스템과 연동되지 않는다. 안내 문구는 기존 API 요청이나 쓰기 판단을 바꾸지 않는다.
 - [공개 Media 계약](../architecture/catalog-media.md)에 있는 사진만 표시한다. 사진 없음/실패를
   가짜 매물 사진으로 채우지 않는다. 목록 최저가·통화·리뷰·객실 Bed/Size/View는 추측하지 않는다.
   [객실 상세 (#335)](../testing/frontend-room-detail-selection.md#고객-객실-메타데이터-335)의 설명·침대·면적·전망은
