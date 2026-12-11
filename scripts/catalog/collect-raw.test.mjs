@@ -18,7 +18,12 @@ import {
   fixtureTransport,
   mockModifiedTime,
 } from "./raw-fixture.mjs";
-import { createTourApiClient, sourceUrl } from "./tourapi-client.mjs";
+import {
+  createTourApiClient,
+  parsePage,
+  sourceUrl,
+} from "./tourapi-client.mjs";
+import { probeTourApi } from "./probe-tourapi.mjs";
 
 const credential = "fixture+/decoded=";
 const search = { endpoint: "searchStay2", page: 1, region: "11" };
@@ -110,6 +115,115 @@ test("candidate endpoints are fixed, encode credentials once and do not follow r
     () => createTourApiClient({ serviceKey: "", transport: fixtureTransport }),
     /credentials/,
   );
+});
+
+test("parses observed 0000 responses whose short pages report returned count", () => {
+  const reply = (rows, page, total, reported = rows.length, code = "0000") => {
+    const payload = fixtureEnvelope(rows, page, reported, total);
+    payload.response.header.resultCode = code;
+    return JSON.stringify(payload);
+  };
+  assert.equal(
+    parsePage(reply([row("111")], 2, 3), { ...search, page: 2 }, 2).rows.length,
+    1,
+  );
+  assert.equal(parsePage(reply([], 1, 0), search, 2).rows.length, 0);
+  assert.throws(
+    () => parsePage(reply([row("111")], 1, 3), search, 2),
+    /response-contract/,
+  );
+  assert.throws(
+    () => parsePage(reply([row("111")], 1, 3, 2), search, 2),
+    /page-incomplete/,
+  );
+  assert.throws(
+    () => parsePage(reply([], 2, 0), { ...search, page: 2 }, 2),
+    /page-incomplete/,
+  );
+  assert.throws(
+    () => parsePage(reply([], 1, 0, 0, "9999"), search, 2),
+    /provider-rejected/,
+  );
+});
+
+test("bounded probe reports counts only and makes at most six sequential requests", async () => {
+  const calls = [],
+    sleeps = [];
+  const client = createTourApiClient({
+    serviceKey: credential,
+    transport: async (url) => {
+      calls.push([
+        url.pathname.split("/").at(-1),
+        url.searchParams.get("contentId"),
+      ]);
+      const reply = await fixtureTransport(url).json();
+      const body = reply.response.body;
+      reply.response.header.resultCode = "0000";
+      const rows = body.items?.item ?? [];
+      body.numOfRows = rows.length;
+      if (calls.length === 2)
+        rows[0].firstimage = "https://example.test/private-fixture";
+      return Response.json(reply);
+    },
+  });
+  const summary = await probeTourApi({
+    client,
+    sleep: (ms) => {
+      sleeps.push(ms);
+    },
+  });
+  assert.equal(summary.classification, "authenticated-sample");
+  assert.equal(summary.publishable, false);
+  assert.equal(summary.requestCount, 6);
+  assert.equal(summary.sampledStays, 3);
+  assert.equal(summary.detailSample, "first-with-image-hint");
+  assert.equal(
+    calls.slice(2).every(([, id]) => id === "9000003"),
+    true,
+  );
+  assert.deepEqual(sleeps, Array(5).fill(1250));
+  assert.doesNotMatch(
+    JSON.stringify(summary),
+    /900000[1-3]|private-fixture|https:|serviceKey/,
+  );
+});
+
+test("bounded probe stops at an upstream failure without retrying", async () => {
+  let requests = 0;
+  const client = createTourApiClient({
+    serviceKey: credential,
+    transport: () => {
+      requests++;
+      return new Response(null, { status: 429 });
+    },
+  });
+  await assert.rejects(() => probeTourApi({ client }), /provider-quota/);
+  assert.equal(requests, 1);
+});
+
+test("probe rejects a missing room identity without inventing a key and still checks image metadata", async () => {
+  const client = createTourApiClient({
+    serviceKey: credential,
+    transport: async (url) => {
+      const reply = await fixtureTransport(url).json();
+      if (url.pathname.endsWith("/detailInfo2"))
+        reply.response.body.items.item[0].roomcode = "";
+      return Response.json(reply);
+    },
+  });
+  const report = await probeTourApi({
+    client,
+    detailIndex: 1,
+    sleep: () => {},
+  });
+  assert.equal(report.status, "partial");
+  assert.equal(report.requestCount, 6);
+  assert.deepEqual(report.pages[4], {
+    endpoint: "detailInfo2",
+    page: 1,
+    reason: "room-identity-missing",
+  });
+  assert.equal(report.pages[5].presentFields.serialnum, 2);
 });
 
 test("demo resumes next uncommitted page and records SHA-256, source, timestamps, exclusions and completeness", async (t) => {

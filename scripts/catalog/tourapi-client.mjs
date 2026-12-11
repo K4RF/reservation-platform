@@ -1,4 +1,4 @@
-// Candidate KorService2 wire contract. No default transport and no live CLI entry point.
+// KorService2 wire contract. Transport is explicit; only the bounded probe uses the network.
 export const provider = "tourapi-korservice2";
 export const contractVersion = "documented-preview-v1";
 export const detailEndpoints = [
@@ -109,20 +109,19 @@ export function parsePage(text, job, pageSize) {
   }
   const response = root?.response;
   const code = response?.header?.resultCode;
-  check(typeof code === "string" && /^\d{2}$/.test(code));
-  if (code !== "00") providerFailure(code);
+  check(typeof code === "string" && /^(?:\d{2}|\d{4})$/.test(code));
+  if (code !== "00" && code !== "0000") providerFailure(code);
   const body = response.body;
-  check(
-    body &&
-      ordinal(body.pageNo) === job.page &&
-      ordinal(body.numOfRows) === pageSize,
-  );
+  check(body && ordinal(body.pageNo) === job.page);
   const total = ordinal(body.totalCount);
   const item = body.items === "" ? [] : body.items?.item;
   const expected = Math.min(
     pageSize,
     Math.max(total - (job.page - 1) * pageSize, 0),
   );
+  // The gateway can report the actual row count on short pages, including zero.
+  const reportedSize = ordinal(body.numOfRows);
+  check(reportedSize === pageSize || reportedSize === expected);
   check(
     Array.isArray(item) &&
       item.length === expected &&
@@ -140,7 +139,13 @@ export function parsePage(text, job, pageSize) {
       check(positiveId(row.contenttypeid) === "32", "content-mismatch");
     let rowId = contentId;
     // Provisional detail identities; unknown forms must fail, never use position as identity.
-    if (job.endpoint === "detailInfo2") rowId = positiveId(row.roomcode);
+    if (job.endpoint === "detailInfo2") {
+      check(
+        row.roomcode != null && row.roomcode !== "",
+        "room-identity-missing",
+      );
+      rowId = positiveId(row.roomcode);
+    }
     if (job.endpoint === "detailImage2") {
       check(
         typeof row.serialnum === "string" &&
@@ -253,7 +258,7 @@ export function createTourApiClient({
         !/servicekey/i.test(text),
       "credential-in-response",
     );
-    const { total, rows } = parsePage(text, job, pageSize);
-    return { total, rows, source, bytes };
+    const { total, rows, items } = parsePage(text, job, pageSize);
+    return { total, rows, items, source, bytes };
   };
 }

@@ -4,15 +4,28 @@ import { fileURLToPath } from "node:url";
 import { collectSynthetic, localDirectory } from "./collect-raw.mjs";
 import { CollectionError, createTourApiClient } from "./tourapi-client.mjs";
 import { fixtureTransport } from "./raw-fixture.mjs";
+import { localProbeClient, probeTourApi } from "./probe-tourapi.mjs";
 
 const usage =
-  "Usage: node scripts/catalog/collect.mjs demo <run-id> [--max-requests=N (1–100)]";
+  "Usage: node scripts/catalog/collect.mjs demo <run-id> [--max-requests=N (1–100)] | probe [--detail-index=N (1–4)]";
 try {
-  const [mode, id, budget = "--max-requests=100", ...rest] =
-    process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const [mode, id, budget = "--max-requests=100", ...rest] = args;
   if (mode === "live") throw new CollectionError("live-disabled-pending-401");
+  const root = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
   const match = /^--max-requests=([1-9]\d{0,2})$/.exec(budget);
-  if (
+  const index = /^--detail-index=([1-4])$/.exec(id ?? "");
+  if (mode === "probe" && (args.length === 1 || (args.length === 2 && index))) {
+    const client = localProbeClient(
+      join(root, ".local", "catalog-credentials", "tourapi.key"),
+    );
+    const report = await probeTourApi({
+      client,
+      detailIndex: index ? Number(index[1]) : undefined,
+    });
+    console.log(JSON.stringify(report, null, 2));
+    if (report.status === "partial") process.exitCode = 2;
+  } else if (
     mode !== "demo" ||
     !id ||
     !/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) ||
@@ -24,9 +37,6 @@ try {
     console.error(usage);
     process.exitCode = 1;
   } else {
-    const root = realpathSync(
-      fileURLToPath(new URL("../../", import.meta.url)),
-    );
     const local = localDirectory(join(root, ".local"));
     const runs = localDirectory(join(local, "catalog-raw"));
     const client = createTourApiClient({
