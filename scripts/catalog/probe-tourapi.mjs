@@ -43,7 +43,7 @@ const fieldsByEndpoint = {
 };
 const supplied = (value) => value != null && String(value).trim() !== "";
 
-export function localProbeClient(file) {
+export function localProbeClient(file, { skipMissingRoomIds = false } = {}) {
   let key;
   try {
     const info = lstatSync(file);
@@ -54,7 +54,11 @@ export function localProbeClient(file) {
   } catch {
     throw new CollectionError("probe-key-file-missing-or-invalid");
   }
-  return createTourApiClient({ serviceKey: key, transport: fetch });
+  return createTourApiClient({
+    serviceKey: key,
+    transport: fetch,
+    skipMissingRoomIds,
+  });
 }
 
 // One small, sequential check. No Raw checkpoint, retries, image fetching or writes.

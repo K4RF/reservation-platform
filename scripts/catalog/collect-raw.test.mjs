@@ -441,13 +441,13 @@ test("resuming rejects changed scope, changed raw payload, altered checkpoint an
   assert.equal(state.requests.length, 1);
 });
 
-test("the CLI keeps live collection disabled even when a key appears in the environment", () => {
+test("the CLI requires a live run ID and explicit local Raw confirmation", () => {
   const cli = fileURLToPath(new URL("./collect.mjs", import.meta.url));
   const result = spawnSync(process.execPath, [cli, "live"], {
     encoding: "utf8",
     env: { ...process.env, TOURAPI_SERVICE_KEY: credential },
   });
   assert.equal(result.status, 1);
-  assert.equal(result.stderr.trim(), "live-disabled-pending-401");
+  assert.equal(result.stderr.trim(), "live-explicit-confirmation-required");
   assert.equal(result.stdout, "");
 });

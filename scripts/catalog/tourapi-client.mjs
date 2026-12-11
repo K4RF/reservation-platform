@@ -1,4 +1,4 @@
-// KorService2 wire contract. Transport is explicit; only the bounded probe uses the network.
+// KorService2 wire contract; transport is explicit.
 export const provider = "tourapi-korservice2";
 export const contractVersion = "documented-preview-v1";
 export const detailEndpoints = [
@@ -94,7 +94,12 @@ function providerFailure(code) {
   throw new CollectionError("provider-rejected");
 }
 
-export function parsePage(text, job, pageSize) {
+export function parsePage(
+  text,
+  job,
+  pageSize,
+  { skipMissingRoomIds = false } = {},
+) {
   let root;
   try {
     root = JSON.parse(text);
@@ -128,7 +133,10 @@ export function parsePage(text, job, pageSize) {
       (total === 0 ? job.page === 1 : expected > 0),
     "page-incomplete",
   );
-  const rows = item.map((row) => {
+  const rows = [],
+    items = [],
+    omissions = [];
+  for (const [index, row] of item.entries()) {
     check(row && typeof row === "object" && !Array.isArray(row));
     const contentId = positiveId(row.contentid);
     check(
@@ -140,6 +148,17 @@ export function parsePage(text, job, pageSize) {
     let rowId = contentId;
     // Provisional detail identities; unknown forms must fail, never use position as identity.
     if (job.endpoint === "detailInfo2") {
+      if (
+        skipMissingRoomIds &&
+        (row.roomcode == null ||
+          (typeof row.roomcode === "string" && row.roomcode.trim() === ""))
+      ) {
+        omissions.push({
+          position: index + 1,
+          reason: "room-identity-missing",
+        });
+        continue;
+      }
       check(
         row.roomcode != null && row.roomcode !== "",
         "room-identity-missing",
@@ -159,15 +178,16 @@ export function parsePage(text, job, pageSize) {
         modifiedAt === "" ||
         (typeof modifiedAt === "string" && /^\d{14}$/.test(modifiedAt)),
     );
-    return {
+    rows.push({
       contentId,
       rowId,
       sourceModifiedTime: modifiedAt || null,
       excludedFromMedia:
         job.endpoint === "detailImage2" && row.cpyrhtDivCd !== "Type1",
-    };
-  });
-  return { total, rows, items: item };
+    });
+    items.push(row);
+  }
+  return { total, rows, items, omissions };
 }
 
 function retryDeadline(header, now) {
@@ -182,6 +202,7 @@ export function createTourApiClient({
   serviceKey,
   now = Date.now,
   timeoutMs = 5000,
+  skipMissingRoomIds = false,
 }) {
   check(
     typeof transport === "function" &&
@@ -258,7 +279,12 @@ export function createTourApiClient({
         !/servicekey/i.test(text),
       "credential-in-response",
     );
-    const { total, rows, items } = parsePage(text, job, pageSize);
-    return { total, rows, items, source, bytes };
+    const parsed = parsePage(text, job, pageSize, { skipMissingRoomIds });
+    const decoded = JSON.stringify(parsed.items);
+    check(
+      !decoded.includes(serviceKey) && !/servicekey/i.test(decoded),
+      "credential-in-response",
+    );
+    return { ...parsed, source, bytes };
   };
 }
