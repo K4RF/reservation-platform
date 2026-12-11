@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { collectLive } from "./catalog-live.mjs";
+import { collectLive, withLiveQuota } from "./catalog-live.mjs";
 import {
   readCommittedPage,
   verifySyntheticCheckpoint,
@@ -115,6 +115,31 @@ test("provider throttling blocks other live run IDs before another request", asy
   live.advance(30000);
   assert.equal((await live.run("second", 1)).status, "paused");
   assert.equal(calls, 2);
+});
+
+test("shared limiter completes an early timer without reserving before the deadline", async (t) => {
+  const { directory } = fixture(t, fixtureTransport);
+  let now = 10_000;
+  const waits = [];
+  await withLiveQuota(
+    {
+      directory,
+      now: () => now,
+      sleep: (ms) => {
+        waits.push(ms);
+        now += ms - Number(waits.length === 1);
+      },
+    },
+    async (_root, reserve) => {
+      await reserve();
+      await reserve();
+    },
+  );
+  assert.deepEqual(waits, [1250, 1]);
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(directory, "budget.json"))).attempts,
+    [10_000, 11_250],
+  );
 });
 
 test("live runs share a rolling workspace limit and a corrupted ledger fails closed", async (t) => {

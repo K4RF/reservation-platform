@@ -136,6 +136,26 @@ export async function collectLive({
     invocationLimit > 20
   )
     throw new CollectionError("invalid-live-pilot-spec");
+  return withLiveQuota({ directory, now, sleep }, (root, reserve, guard) =>
+    collectLivePilot({
+      directory: join(root, runId),
+      client: async (job, size) =>
+        project(job, await guard(() => client(job, size))),
+      invocationLimit,
+      dailyLimit: workspaceAllowance,
+      minIntervalMs: interval,
+      beforeAttempt: reserve,
+      now,
+      sleep,
+    }),
+  );
+}
+
+// Also used by bounded read-only contract checks so they share the same allowance.
+export async function withLiveQuota(
+  { directory, now = Date.now, sleep = delay },
+  action,
+) {
   const root = localDirectory(directory);
   const lock = join(root, "workspace.lock");
   let descriptor;
@@ -158,9 +178,13 @@ export async function collectLive({
         throw new CollectionError("waiting-for-provider", {
           retryAt: budget.blockedUntil,
         });
-      if (last !== undefined && timestamp - last < interval)
-        await sleep(interval - (timestamp - last));
-      timestamp = now();
+      // Timers can resolve just before the integer clock reaches a deadline.
+      if (last !== undefined) {
+        for (let tries = 0; timestamp - last < interval && tries < 3; tries++) {
+          await sleep(interval - (timestamp - last));
+          timestamp = now();
+        }
+      }
       if (last !== undefined && timestamp - last < interval)
         throw new CollectionError("live-interval-not-elapsed", {
           retryAt: last + interval,
@@ -175,9 +199,9 @@ export async function collectLive({
       budget.attempts.push(timestamp);
       atomicManifest(budgetFile, budget);
     };
-    const budgeted = async (job, size) => {
+    const guard = async (request) => {
       try {
-        return project(job, await client(job, size));
+        return await request();
       } catch (error) {
         if (
           error instanceof CollectionError &&
@@ -195,16 +219,7 @@ export async function collectLive({
         throw error;
       }
     };
-    return await collectLivePilot({
-      directory: join(root, runId),
-      client: budgeted,
-      invocationLimit,
-      dailyLimit: workspaceAllowance,
-      minIntervalMs: interval,
-      beforeAttempt: reserve,
-      now,
-      sleep,
-    });
+    return await action(root, reserve, guard);
   } finally {
     closeSync(descriptor);
     unlinkSync(lock);
