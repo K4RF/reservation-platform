@@ -14,9 +14,9 @@
    [#401 제한 표본](catalog-source-validation.md)으로 실제 응답 구조와 지역별 제공률을 검증한다. 사진마다
    대상, 출처·저작자·라이선스, 저장·재인코딩·표시·재배포 허락을 나눠 확인한다. 불명확한 것은 보류/제외한다.
 2. **실데이터 경로 검증:** 현재 [#395 수집](catalog-raw-collection.md), [#396 정규화](catalog-normalization.md),
-   [#397 Media intake](catalog-media-attribution.md), [#398 Import](catalog-import.md), [#399 데모 준비](catalog-demo.md)의
-   자동 경로는 합성/격리용이다. 인증 표본과 권리 근거를 확인하고 그 경로를 별도로 검토하기 전에는 승인받은 실제 파일도
-   현 명령에 입력하지 않는다. `synthetic`/`publishable:false`를 수동 변경하거나 격리 토큰을 공유 DB에 발급하는 식으로
+   [#397 Media intake](catalog-media-attribution.md), [#398 Import](catalog-import.md), [#399 데모 준비](catalog-demo.md)
+   중 #395의 제한 Raw 수집만 실제 API에 연결한다. 그 산출물은 배포 불가이며, 후속 자동 경로는 합성/격리용이다.
+   `synthetic`/`publishable:false`를 수동 변경하거나 격리 토큰을 공유 DB에 발급하는 식으로
    우회하지 않는다. 기존 수동 ADMIN 앨범과 예약은 이 준비 단계에서 변경하지 않는다.
 3. **후보 배치 검증:** 승인된 입력과 실행 경로가 갖춰지면 새 격리 DB와 별도 Media 경로를 사용한다. 정확한 스키마 버전과
    스테이징 식별자를 대조한 뒤 읽기 전용 계획을 리뷰한다. 계획 해시가 바뀌면 재검토한다. Import/재실행에서 같은 외부 키가
