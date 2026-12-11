@@ -23,7 +23,10 @@ function check(ok, code = "response-contract") {
   if (!ok) throw new CollectionError(code);
 }
 
-export function sourceUrl({ endpoint, page, region, contentId }, pageSize) {
+export function sourceUrl(
+  { endpoint, page, region, district, contentId },
+  pageSize,
+) {
   check(
     Number.isSafeInteger(page) &&
       page > 0 &&
@@ -53,9 +56,16 @@ export function sourceUrl({ endpoint, page, region, contentId }, pageSize) {
       "request-contract",
     );
     url.searchParams.set("lDongRegnCd", region);
+    if (district !== undefined) {
+      check(
+        typeof district === "string" && /^\d{3}$/.test(district),
+        "request-contract",
+      );
+      url.searchParams.set("lDongSignguCd", district);
+    }
     url.searchParams.set("arrange", "A"); // Do not select only results with images.
   } else {
-    check(region === undefined, "request-contract");
+    check(region === undefined && district === undefined, "request-contract");
     url.searchParams.set(
       "contentId",
       positiveId(contentId, "request-contract"),
