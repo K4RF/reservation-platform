@@ -49,7 +49,7 @@ export function readRegular(path) {
   return readFileSync(path);
 }
 
-function atomicManifest(path, snapshot) {
+export function atomicManifest(path, snapshot) {
   const pending = path + "." + randomUUID() + ".tmp";
   writeFileSync(
     pending,
@@ -72,26 +72,39 @@ function sameStream(page, job) {
   );
 }
 
-function nextPage(pages, endpoint, pageSize, scope) {
+function nextPage(pages, endpoint, pageSize, scope, limit = Infinity) {
   const job = { endpoint, ...scope };
   const committed = pages.filter((p) => sameStream(p, job));
   if (
     committed.length &&
-    committed.at(-1).page * pageSize >= committed[0].total
+    (committed.length >= limit ||
+      committed.at(-1).page * pageSize >= committed[0].total)
   )
     return null;
   return { ...job, page: committed.length + 1 };
 }
 
-export function nextJob(pages, { region, pageSize }) {
-  const search = nextPage(pages, "searchStay2", pageSize, { region });
+export function nextJob(pages, { region, pageSize, searchPages, detailPages }) {
+  const search = nextPage(
+    pages,
+    "searchStay2",
+    pageSize,
+    { region },
+    searchPages,
+  );
   if (search) return search;
   const accommodationIds = pages
     .filter((p) => p.endpoint === "searchStay2")
     .flatMap((p) => p.rows.map((row) => row.contentId));
   for (const contentId of accommodationIds)
     for (const endpoint of detailEndpoints) {
-      const job = nextPage(pages, endpoint, pageSize, { contentId });
+      const job = nextPage(
+        pages,
+        endpoint,
+        pageSize,
+        { contentId },
+        detailPages,
+      );
       if (job) return job;
     }
   return null;
@@ -129,6 +142,11 @@ function recordPage(state, job, result, raw, now) {
     raw: "raw/" + sha256 + ".json",
     sha256,
     rows: result.rows,
+    ...(state.classification !== "synthetic" && {
+      scannedCount: result.rows.length + result.omissions.length,
+      omissions: result.omissions,
+      upstreamSha256: result.upstreamSha256,
+    }),
   });
   state.summary.pages++;
   state.summary.rows += result.rows.length;
@@ -136,9 +154,20 @@ function recordPage(state, job, result, raw, now) {
     (row) => row.excludedFromMedia,
   ).length;
   if (!result.rows.length) state.summary.emptyPages++;
+  if (state.classification !== "synthetic") {
+    state.summary.missingRoomIds += result.omissions.length;
+    if (!result.rows.length && result.omissions.length)
+      state.summary.emptyPages--;
+    const pageLimit =
+      job.endpoint === "searchStay2"
+        ? state.spec.searchPages
+        : state.spec.detailPages;
+    if (job.page === pageLimit && job.page * state.spec.pageSize < result.total)
+      state.summary.truncatedStreams++;
+  }
 }
 
-function loadState(manifest, raw, spec, now) {
+function loadState(manifest, raw, spec, now, classification) {
   let text;
   try {
     text = readRegular(manifest);
@@ -148,7 +177,8 @@ function loadState(manifest, raw, spec, now) {
       version: 1,
       provider,
       contractVersion,
-      classification: "synthetic",
+      classification,
+      ...(classification !== "synthetic" && { publishable: false }),
       spec,
       status: "in-progress",
       startedAt: iso(now()),
@@ -160,16 +190,24 @@ function loadState(manifest, raw, spec, now) {
         rows: 0,
         mediaExcluded: 0,
         emptyPages: 0,
+        ...(classification !== "synthetic" && {
+          missingRoomIds: 0,
+          truncatedStreams: 0,
+        }),
       },
       pages: [],
     };
   }
-  const saved = verifySyntheticCheckpoint(text, spec);
+  const saved = verifyCheckpoint(text, spec, classification);
   for (const page of saved.pages) readCommittedPage(raw, page);
   return saved;
 }
 
 export function verifySyntheticCheckpoint(text, spec) {
+  return verifyCheckpoint(text, spec, "synthetic");
+}
+
+function verifyCheckpoint(text, spec, classification) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -180,7 +218,8 @@ export function verifySyntheticCheckpoint(text, spec) {
   failUnless(
     checkpointSha256 === digest(JSON.stringify(saved)) &&
       saved.version === 1 &&
-      saved.classification === "synthetic" &&
+      saved.classification === classification &&
+      (classification === "synthetic" || saved.publishable === false) &&
       saved.provider === provider &&
       saved.contractVersion === contractVersion &&
       Array.isArray(saved.pages) &&
@@ -208,18 +247,35 @@ export function readCommittedPage(raw, page) {
   }
 }
 
-// Both quota and lock are scoped to a synthetic run. Never use this as an account-wide live ledger.
-export async function collectSynthetic({
-  directory,
-  client,
-  region = "11",
-  pageSize = 2,
-  dailyLimit = 100,
-  minIntervalMs = 50,
-  invocationLimit = 100,
-  now = Date.now,
-  sleep = delay,
-}) {
+export async function collectSynthetic(options) {
+  return collectRaw(options);
+}
+
+export async function collectLivePilot(options) {
+  return collectRaw(options, "live-pilot", {
+    searchPages: 1,
+    detailPages: 2,
+    projectionVersion: 1,
+  });
+}
+
+// A live caller must also hold the workspace-wide budget and lock in catalog-live.mjs.
+async function collectRaw(
+  {
+    directory,
+    client,
+    region = "11",
+    pageSize = 2,
+    dailyLimit = 100,
+    minIntervalMs = 50,
+    invocationLimit = 100,
+    beforeAttempt,
+    now = Date.now,
+    sleep = delay,
+  },
+  classification = "synthetic",
+  limits = {},
+) {
   failUnless(
     typeof client === "function" &&
       typeof region === "string" &&
@@ -234,7 +290,7 @@ export async function collectSynthetic({
       invocationLimit > 0 &&
       invocationLimit <= 1000 &&
       minIntervalMs >= 0 &&
-      minIntervalMs <= 1000,
+      minIntervalMs <= 2000,
     "invalid-run-spec",
   );
   const root = localDirectory(resolve(directory));
@@ -252,8 +308,9 @@ export async function collectSynthetic({
     const state = loadState(
       manifest,
       raw,
-      { region, pageSize, dailyLimit, minIntervalMs },
+      { region, pageSize, dailyLimit, minIntervalMs, ...limits },
       now,
+      classification,
     );
     const save = () => atomicManifest(manifest, state);
     let invocationAttempts = 0;
@@ -297,8 +354,15 @@ export async function collectSynthetic({
         }
         if (state.quota.used >= dailyLimit)
           return pauseOrFail("daily-budget", job, "paused", nextDay(timestamp));
+        try {
+          await beforeAttempt?.();
+        } catch (error) {
+          if (error instanceof CollectionError && error.retryAt !== null)
+            return pauseOrFail(error.code, job, "paused", error.retryAt);
+          throw error;
+        }
         state.quota.notBefore = null;
-        state.quota.lastAttempt = timestamp;
+        state.quota.lastAttempt = now();
         state.quota.used++;
         state.summary.attempts++;
         invocationAttempts++;
@@ -315,7 +379,10 @@ export async function collectSynthetic({
           if (error.code === "provider-quota" || error.retryAt !== null) {
             state.quota.notBefore = Math.max(
               now() + minIntervalMs,
-              error.retryAt ?? nextDay(now()),
+              error.retryAt ??
+                (classification === "synthetic"
+                  ? nextDay(now())
+                  : now() + 86400000),
             );
             return pauseOrFail(
               error.code,

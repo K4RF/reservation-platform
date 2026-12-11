@@ -1,4 +1,4 @@
-// Candidate KorService2 wire contract. No default transport and no live CLI entry point.
+// KorService2 wire contract; transport is explicit.
 export const provider = "tourapi-korservice2";
 export const contractVersion = "documented-preview-v1";
 export const detailEndpoints = [
@@ -94,7 +94,12 @@ function providerFailure(code) {
   throw new CollectionError("provider-rejected");
 }
 
-export function parsePage(text, job, pageSize) {
+export function parsePage(
+  text,
+  job,
+  pageSize,
+  { skipMissingRoomIds = false } = {},
+) {
   let root;
   try {
     root = JSON.parse(text);
@@ -109,27 +114,29 @@ export function parsePage(text, job, pageSize) {
   }
   const response = root?.response;
   const code = response?.header?.resultCode;
-  check(typeof code === "string" && /^\d{2}$/.test(code));
-  if (code !== "00") providerFailure(code);
+  check(typeof code === "string" && /^(?:\d{2}|\d{4})$/.test(code));
+  if (code !== "00" && code !== "0000") providerFailure(code);
   const body = response.body;
-  check(
-    body &&
-      ordinal(body.pageNo) === job.page &&
-      ordinal(body.numOfRows) === pageSize,
-  );
+  check(body && ordinal(body.pageNo) === job.page);
   const total = ordinal(body.totalCount);
   const item = body.items === "" ? [] : body.items?.item;
   const expected = Math.min(
     pageSize,
     Math.max(total - (job.page - 1) * pageSize, 0),
   );
+  // The gateway can report the actual row count on short pages, including zero.
+  const reportedSize = ordinal(body.numOfRows);
+  check(reportedSize === pageSize || reportedSize === expected);
   check(
     Array.isArray(item) &&
       item.length === expected &&
       (total === 0 ? job.page === 1 : expected > 0),
     "page-incomplete",
   );
-  const rows = item.map((row) => {
+  const rows = [],
+    items = [],
+    omissions = [];
+  for (const [index, row] of item.entries()) {
     check(row && typeof row === "object" && !Array.isArray(row));
     const contentId = positiveId(row.contentid);
     check(
@@ -140,7 +147,24 @@ export function parsePage(text, job, pageSize) {
       check(positiveId(row.contenttypeid) === "32", "content-mismatch");
     let rowId = contentId;
     // Provisional detail identities; unknown forms must fail, never use position as identity.
-    if (job.endpoint === "detailInfo2") rowId = positiveId(row.roomcode);
+    if (job.endpoint === "detailInfo2") {
+      if (
+        skipMissingRoomIds &&
+        (row.roomcode == null ||
+          (typeof row.roomcode === "string" && row.roomcode.trim() === ""))
+      ) {
+        omissions.push({
+          position: index + 1,
+          reason: "room-identity-missing",
+        });
+        continue;
+      }
+      check(
+        row.roomcode != null && row.roomcode !== "",
+        "room-identity-missing",
+      );
+      rowId = positiveId(row.roomcode);
+    }
     if (job.endpoint === "detailImage2") {
       check(
         typeof row.serialnum === "string" &&
@@ -154,15 +178,16 @@ export function parsePage(text, job, pageSize) {
         modifiedAt === "" ||
         (typeof modifiedAt === "string" && /^\d{14}$/.test(modifiedAt)),
     );
-    return {
+    rows.push({
       contentId,
       rowId,
       sourceModifiedTime: modifiedAt || null,
       excludedFromMedia:
         job.endpoint === "detailImage2" && row.cpyrhtDivCd !== "Type1",
-    };
-  });
-  return { total, rows, items: item };
+    });
+    items.push(row);
+  }
+  return { total, rows, items, omissions };
 }
 
 function retryDeadline(header, now) {
@@ -177,6 +202,7 @@ export function createTourApiClient({
   serviceKey,
   now = Date.now,
   timeoutMs = 5000,
+  skipMissingRoomIds = false,
 }) {
   check(
     typeof transport === "function" &&
@@ -253,7 +279,12 @@ export function createTourApiClient({
         !/servicekey/i.test(text),
       "credential-in-response",
     );
-    const { total, rows } = parsePage(text, job, pageSize);
-    return { total, rows, source, bytes };
+    const parsed = parsePage(text, job, pageSize, { skipMissingRoomIds });
+    const decoded = JSON.stringify(parsed.items);
+    check(
+      !decoded.includes(serviceKey) && !/servicekey/i.test(decoded),
+      "credential-in-response",
+    );
+    return { ...parsed, source, bytes };
   };
 }
