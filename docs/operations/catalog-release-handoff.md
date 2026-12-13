@@ -5,9 +5,9 @@
 [#395 제한 표본](catalog-raw-collection.md#인증된-제한-표본--2026-12-12)에서 인증 호출은 확인했지만,
 계정 할당량과 숙소·객실·사진별 저장/변형/배포 승인을 확보한 것은 아니다.
 TourAPI 제한 Raw는 `live-pilot`로 배포 불가이고 기존 정규화는 합성 입력만 받는다.
-[LiteAPI 샌드박스](catalog-liteapi-evaluation.md)에서는 객실 ID·정원·반복 조회를 확인했으나, 공개 데모의 저장·표시와
-사진별 권리를 확인하지 못했다. [#400](https://github.com/K4RF/reservation-platform/issues/400)에 넘길 실제 배포용 입력·
-체크섬·적용 영수증은 아직 없다.
+[LiteAPI 샌드박스](catalog-liteapi-evaluation.md)에서는 객실 ID·정원·반복 조회를 확인했다. 소유자가 보고한 이메일
+승인에 따라 준비한 숙소 1곳·객실 16개의 로컬 텍스트 파일럿은 배포 불가이며, 기존 합성 Import에 넣지 않는다.
+[#400](https://github.com/K4RF/reservation-platform/issues/400)에 넘길 배포용 입력·적용·복원 영수증은 아직 없다.
 
 ## 승인과 실행의 경계
 
@@ -16,7 +16,8 @@ TourAPI 제한 Raw는 `live-pilot`로 배포 불가이고 기존 정규화는 �
    대상, 출처·저작자·라이선스, 저장·재인코딩·표시·재배포 허락을 나눠 확인한다. 불명확한 것은 보류/제외한다.
 2. **실데이터 경로 검증:** 현재 [#395 수집](catalog-raw-collection.md), [#396 정규화](catalog-normalization.md),
    [#397 Media intake](catalog-media-attribution.md), [#398 Import](catalog-import.md), [#399 데모 준비](catalog-demo.md)
-   중 #395의 제한 Raw 수집만 실제 API에 연결한다. 그 산출물은 배포 불가이며, 후속 자동 경로는 합성/격리용이다.
+   중 #395 제한 Raw 수집과 #402의 제한 LiteAPI 텍스트 파일럿만 실제 API에 연결한다. 두 산출물 모두 배포 불가이며
+   기존 자동 Import는 합성/격리용이다.
    `synthetic`/`publishable:false`를 수동 변경하거나 격리 토큰을 공유 DB에 발급하는 식으로
    우회하지 않는다. 기존 수동 ADMIN 앨범과 예약은 이 준비 단계에서 변경하지 않는다.
 3. **후보 배치 검증:** 승인된 입력과 실행 경로가 갖춰지면 새 격리 DB와 별도 Media 경로를 사용한다. 정확한 스키마 버전과

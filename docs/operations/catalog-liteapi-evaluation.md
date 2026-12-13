@@ -1,6 +1,6 @@
 # Nuitée Connect (LiteAPI) 읽기 전용 검증
 
-**판정: 객실 식별 기술 검증 통과 · 이 프로젝트의 실제 Dataset 사용은 보류.**
+**판정: 객실 식별 기술 검증 통과 · 실데이터 텍스트 파일럿 검토 가능 · 배포용 Dataset 미생성.**
 TourAPI의 제한 표본에서 객실 코드가 비어 있어 별도 공급자를 평가했다. 기존 TourAPI 수집, 합성 정규화·Import,
 Flyway V1–V6, 서비스 DB·Media를 변경하지 않았다. 이 검증 결과는 배포 가능한 Dataset이나 권리 증거가 아니다.
 
@@ -35,6 +35,27 @@ node --test scripts/catalog/liteapi-probe.test.mjs
 후속 사용이 승인된다면 `liteapi` 공급자 범위의 숙소 키와 `(provider, hotelId, room.id)` 객실 키를 사용한다.
 동일 숙소가 다른 공급자에 있어도 이름·주소로 자동 병합하지 않는다.
 
+## 보호된 텍스트 파일럿
+
+프로젝트 소유자가 공급자의 이메일 사용 승인을 받았다고 확인했다. 이메일 원문·계정 정보는 저장소에 보관하지 않는다.
+이 작업에서는 허용 범위를 확대해 해석하지 않고 샌드박스의 서울 숙소 1곳 텍스트만 로컬 검토용으로 준비한다. 사진,
+공개 배포, 보존기한, 시뮬레이션 가격·재고 병기는 각각 계약 조건과 대조해야 한다. 로컬 실행 결과는 사용 허락서가 아니다.
+
+```sh
+node scripts/catalog/liteapi-text-pilot.mjs --confirm=provider-approved-local-text
+```
+
+- 같은 숙소를 3회 읽어 객실 관계·ID·이름·정원 일치를 확인한 뒤, Git에서 무시된
+  `.local/catalog-liteapi-pilot/pilot-*/`에 `raw.json`, `normalized.json`, `manifest.json`을 만든다.
+  Raw는 전체 응답이 아닌 허용 필드 투영이다. 사진 URL, 요금, 재고, 연락처 필드, 운영 안내문은 보존하지 않는다.
+  manifest에는 문서화한 API 경로, UTC 수집 시각, 선택 범위와 해시를 기록한다. 쉘에는 집계와 경로만 출력한다.
+- 서울 주소에 명시된 단일 구 표기만 매핑한다. `checkinCheckoutTimes.checkin_start/checkout`의 명시적 시각만 24시간제로
+  변환하고, 누락·시간 범위·상충은 보류한다. 설명은 정해진 표시 태그만 일반 텍스트로 변환한다.
+  불명 마크업, 링크, 길이 초과 또는 필수값 누락이면 보류하며 설명을 임의로 쓰거나 잘라 맞추지 않는다.
+- 실제 샌드박스 숙소 1곳과 객실 16개가 검토 가능 상태였다. 객실명·정원·공급자 키는 채택했지만 기본 가격/재고와
+  사진은 추가하지 않았다. 두 파일의 해시는 manifest와 대조한다. 기존 합성 Import에서는
+  `liteapi-isolated-text-pilot`을 계속 거절한다. 검토 가능은 MySQL 적용이나 배포 가능을 뜻하지 않는다.
+
 ## 저장·공개 판단
 
 [샌드박스 FAQ](https://docs.nuitee.com/docs/faq)는 개발·프로토타입 검증을 안내한다.
@@ -48,7 +69,7 @@ node --test scripts/catalog/liteapi-probe.test.mjs
 | 용도 | 판정 | 이 프로젝트에서의 처리 |
 | --- | --- | --- |
 | 로컬 샌드박스 개발·API 평가 | ALLOWED | 제한된 읽기 호출과 비식별 집계만 |
-| Raw 저장 / 자체 MySQL | RESTRICTED | 통합 가이드의 조건부 로컬 저장을 이 프로젝트에 확대 해석하지 않음. Raw 및 실제 DB Import 보류 |
+| Raw 저장 / 자체 MySQL | RESTRICTED | 소유자가 보고한 허가에 따라 로컬 텍스트 투영만 보존. 전체 원문 저장 및 실제 DB Import는 미실행 |
 | 장기 보관 / 계약 종료 뒤 보관 | UNVERIFIED | 보존기한과 종료 시 삭제 의무를 공급자에 확인 |
 | 공개 포트폴리오 표시 / 출처 표시 | UNVERIFIED | 공개 데모 범위와 필수 표기 형식에 대한 계정별 근거 필요. 기존 권리 고지를 제거하지 않음 |
 | 공개 Dataset 재배포 / 외부 공급자와 매핑 | NOT ALLOWED (별도 허가 없을 때) | 원문·ID 목록·Dataset 공유나 타 데이터 병합 금지 |
@@ -62,6 +83,6 @@ node --test scripts/catalog/liteapi-probe.test.mjs
 ## 잔여 이슈
 
 - [#397](https://github.com/K4RF/reservation-platform/issues/397): 기존 파일별 권리·대상 매칭·출처 계약 유지. 실제 등록은 보류.
-- [#402](https://github.com/K4RF/reservation-platform/issues/402): 기술 후보는 확인했으나 실제/배포용 Dataset, DB와 기존 Mock
-  교체는 보류. 권리 확인 뒤에도 승인된 입력, 격리 Import·재실행·복구, 변경 대상 별도 승인이 필요하다.
+- [#402](https://github.com/K4RF/reservation-platform/issues/402): 로컬 텍스트 파일럿 준비. 배포용 Dataset 및 Mock 교체는
+  보류. 기존 격리 가드 유지, LiteAPI 파일럿의 별도 입력 경로, 최초·반복 Import·복구, 변경 대상 별도 승인이 필요하다.
 - [#400](https://github.com/K4RF/reservation-platform/issues/400): #402의 승인 Dataset과 재현 증거가 들어온 뒤 독립 검증한다.
