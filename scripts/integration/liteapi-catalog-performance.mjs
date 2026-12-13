@@ -85,15 +85,18 @@ export function readDemoBenchmarkBackup(local, id) {
   return { dir, database, manifest, proof, night };
 }
 
-export async function benchmarkRestoredDemo({
-  backup,
-  sql,
-  compose,
-  schema,
-  scratch,
-  apiOrigin,
-  startBackend,
-}) {
+export function dumpIsolatedDemo(compose) {
+  return compose([
+    "exec",
+    "-T",
+    "mysql",
+    "sh",
+    "-c",
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -u root --single-transaction --skip-add-drop-table --set-gtid-purged=OFF --no-tablespaces --skip-triggers --skip-comments --hex-blob --order-by-primary "$MYSQL_DATABASE"',
+  ]);
+}
+
+export function restoreSealedDemo({ backup, sql, compose, schema }) {
   check(
     sql("SELECT DATABASE()") === "reservation_integration" &&
       sql(
@@ -103,16 +106,8 @@ export async function benchmarkRestoredDemo({
   );
   sql(backup.database.toString("utf8"));
   schema("inspect");
-  const dump = compose([
-    "exec",
-    "-T",
-    "mysql",
-    "sh",
-    "-c",
-    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -u root --single-transaction --skip-add-drop-table --set-gtid-purged=OFF --no-tablespaces --skip-triggers --skip-comments --hex-blob --order-by-primary "$MYSQL_DATABASE"',
-  ]);
   check(
-    hash(dump) === backup.manifest.sqlSha256 &&
+    hash(dumpIsolatedDemo(compose)) === backup.manifest.sqlSha256 &&
       Number(sql("SELECT COUNT(*) FROM room_daily_prices")) ===
         backup.proof.demo.priceRows &&
       Number(sql("SELECT COUNT(*) FROM room_inventories")) ===
@@ -120,6 +115,18 @@ export async function benchmarkRestoredDemo({
       sql("SELECT COUNT(*) FROM catalog_media") === "0",
     "benchmark restore differs from sealed backup",
   );
+}
+
+export async function benchmarkRestoredDemo({
+  backup,
+  sql,
+  compose,
+  schema,
+  scratch,
+  apiOrigin,
+  startBackend,
+}) {
+  restoreSealedDemo({ backup, sql, compose, schema });
   const media = join(scratch, "media");
   mkdirSync(media, { mode: 0o700 });
   await startBackend(media, true);
