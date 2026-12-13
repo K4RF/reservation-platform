@@ -99,7 +99,7 @@ export function readLiteApiPilot(local, id) {
     );
     seen.add(key);
   }
-  return { manifestPath, datasetHash: manifest.normalizedSha256, stay, rooms };
+  return { manifestPath, datasetHash: manifest.normalizedSha256, stay, rooms, sample: manifest.scope.sample };
 }
 
 export async function verifyLiteApiPilot({
