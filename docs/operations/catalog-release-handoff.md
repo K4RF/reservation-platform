@@ -1,13 +1,39 @@
 # 실제 숙소 Dataset 준비와 교체 승인 (#402)
 
-**현재 판정: 실제 배포 Dataset 미생성 · 기존 카탈로그 미변경.**
+**현재 범위: 실제 텍스트 파일럿의 격리 검증 · 배포 Dataset과 기존 카탈로그는 미변경.**
 [공급자 검토 #401](catalog-source-review.md)는 공식 명세와 공개 권리 정보를 대조한 결과다.
 [#395 제한 표본](catalog-raw-collection.md#인증된-제한-표본--2026-12-12)에서 인증 호출은 확인했지만,
 계정 할당량과 숙소·객실·사진별 저장/변형/배포 승인을 확보한 것은 아니다.
 TourAPI 제한 Raw는 `live-pilot`로 배포 불가이고 기존 정규화는 합성 입력만 받는다.
 [LiteAPI 샌드박스](catalog-liteapi-evaluation.md)에서는 객실 ID·정원·반복 조회를 확인했다. 소유자가 보고한 이메일
 승인에 따라 준비한 숙소 1곳·객실 16개의 로컬 텍스트 파일럿은 배포 불가이며, 기존 합성 Import에 넣지 않는다.
-[#400](https://github.com/K4RF/reservation-platform/issues/400)에 넘길 배포용 입력·적용·복원 영수증은 아직 없다.
+[#400](https://github.com/K4RF/reservation-platform/issues/400)에 넘기는 자료는 아래 격리 검증 영수증이다.
+이를 배포 승인이나 배포용 입력으로 사용하지 않는다.
+
+## 실제 텍스트 파일럿 적용과 복원
+
+Java 21과 로컬 Docker로 실행한다. 명령의 ID는 승인된 `.local/catalog-liteapi-pilot/` 아래 폴더명으로 바꾼다.
+실제 입력과 실행 증거를 Git이나 CI에 올리지 않는다.
+
+```powershell
+Push-Location backend
+.\gradlew.bat bootJar
+Pop-Location
+node scripts/integration/run.mjs --catalog-liteapi-pilot=pilot-XXXXXX
+```
+
+- 전용 모드는 별도 `pilot-plan` / `pilot-apply`로만 진입한다. MySQL loopback·V6 격리 스택·실행 토큰과 입력
+  SHA-256을 묶고, 합성 경로는 이 입력을 거절한다. 숙소 1곳과 객실 최대 20개, 사진 없는 텍스트만 받는다.
+- dry-run이 행을 쓰지 않는지 확인하고, 숙소 적용 직후 중단한 뒤 같은 입력으로 재개한다. 같은 입력의 완료 영수증을
+  재실행하여 내부 ID·매핑·보호된 테이블을 대조한다. 모든 항목은 비활성이고, 필수 기본가는 테스트에 한해
+  `100000 KRW`로 넣는다. 공급자 가격, 사진, 판매 재고나 예약으로 해석하지 않는다.
+- 원본 스택을 정지한 뒤 새 이름공간의 빈 MySQL/Redis에서 DB와 빈 Media 인벤토리를 복원한다. 백업 해시, V6 이력,
+  매핑·적용 영수증, 상세 읽기와 복원 후 동일 입력의 무변경 재실행을 대조한다. 분리된 백업은
+  `.local/liteapi-backup-*/`에 남으며 격리 토큰은 들어가지 않는다.
+- 실제 실행에서 숙소 1곳과 객실 16개를 적용했다. dry-run 쓰기 0, 숙소 한 행 뒤 중단·재개, 고유 매핑 17개,
+  최초·복원 후 반복 적용의 추가 쓰기 0, V6 및 DB와 빈 Media의 체크섬 대조를 확인했다.
+- 기존 개발/운영 DB에 대한 이관, 기존 목업 제거, 180일 데모 재고 생성, 실제 파일의 권리와 공개/배포 검증은
+  이 경로에서 수행하지 않는다.
 
 ## 승인과 실행의 경계
 

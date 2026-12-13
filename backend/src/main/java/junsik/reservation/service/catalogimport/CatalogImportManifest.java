@@ -67,6 +67,57 @@ public record CatalogImportManifest(long revision, String manifestHash, String d
 		return new CatalogImportManifest(request.path("revision").asLong(), digest(manifest), normalizedSha, entries);
 	}
 
+	/** Separate, non-publishable one-stay input; never accepted by the synthetic loader. */
+	static CatalogImportManifest loadLiteApiPilot(Path reviewPath, ObjectMapper json, String expectedHash) throws IOException {
+		Path review = reviewPath.toAbsolutePath().normalize();
+		Path root = review.getParent();
+		check(root != null && root.toRealPath().equals(root) && hash(expectedHash), "pilot-scope");
+		byte[] manifest = read(review, 16 * 1024);
+		var request = json.readTree(manifest);
+		check(request.path("version").isInt() && request.path("version").intValue() == 1 && pilot(request) &&
+				"liteapi-v3.0".equals(safeText(request.path("sourceContract"))) &&
+				"project-owner-reported-provider-email".equals(safeText(request.path("approvalBasis"))) &&
+				request.path("blockers").isArray() && request.path("blockers").isEmpty() &&
+				!request.has("media"), "pilot-manifest");
+		byte[] normalized = read(root.resolve("normalized.json"), 128 * 1024);
+		check(expectedHash.equals(safeText(request.path("normalizedSha256"))) && expectedHash.equals(digest(normalized)) &&
+				digest(read(root.resolve("raw.json"), 128 * 1024)).equals(safeText(request.path("rawSha256"))), "dataset-hash");
+		var dataset = json.readTree(normalized);
+		check(pilot(dataset) && "liteapi".equals(safeText(dataset.path("source"))) &&
+				"isolated-text-review-only".equals(safeText(dataset.path("scope"))) && !dataset.has("media"), "pilot-dataset");
+		var stays = dataset.path("accommodations");
+		var rooms = dataset.path("rooms");
+		check(stays.isArray() && stays.size() == 1 && rooms.isArray() && rooms.size() >= 1 && rooms.size() <= 20 &&
+				request.path("counts").path("roomsRetained").intValue() == rooms.size(), "pilot-row-count");
+		var stay = stays.get(0);
+		Key parent = key(stay.path("key"), MediaOwnerType.ACCOMMODATION);
+		check(parent != null && "liteapi".equals(parent.provider()) &&
+				"reviewable".equals(safeText(stay.path("status"))) && stay.path("fields").isObject(), "pilot-stay");
+		check(stay.path("fields").size() == 9 && !stay.path("fields").has("amenities"), "pilot-stay");
+		var entries = new ArrayList<Entry>();
+		entries.add(new Entry(parent, null, "valid", stay.path("fields"), null));
+		var seen = new HashSet<Key>();
+		for (var row : rooms) {
+			var id = key(row.path("key"), MediaOwnerType.ROOM);
+			check(id != null && parent.provider().equals(id.provider()) &&
+					parent.externalKey().equals(id.externalKey().split("/", 2)[0]) && seen.add(id) &&
+					"reviewable".equals(safeText(row.path("status"))), "pilot-room");
+			var fields = row.path("fields");
+			check(fields.isObject() && fields.size() == 2 && fields.path("name").isString() &&
+					fields.path("capacity").isInt() && fields.path("capacity").intValue() > 0, "pilot-room");
+			// Required by the existing room create contract. No supplier rate is read; rows stay INACTIVE.
+			var demoFields = json.createObjectNode().put("name", fields.path("name").asString())
+					.put("capacity", fields.path("capacity").intValue()).put("nightlyPrice", 100_000);
+			entries.add(new Entry(id, parent, "valid", demoFields, null));
+		}
+		return new CatalogImportManifest(1L, digest(manifest), expectedHash, entries);
+	}
+
+	private static boolean pilot(JsonNode node) {
+		return "liteapi-isolated-text-pilot".equals(safeText(node.path("classification"))) &&
+				node.path("publishable").isBoolean() && !node.path("publishable").asBoolean();
+	}
+
 	private static void readRows(JsonNode rows, MediaOwnerType kind, List<Entry> entries) {
 		check(rows.isArray(), "dataset-rows");
 		var validKeys = new HashSet<Key>();

@@ -16,8 +16,10 @@ public final class CatalogImportCli {
 	public static void main(String[] args) {
 		int exit = 0;
 		try {
-			boolean plan = args.length == 2 && "plan".equals(args[0]);
-			boolean apply = (args.length == 3 || args.length == 4) && "apply".equals(args[0]) &&
+			String command = args.length == 0 ? "" : args[0];
+			boolean pilot = Set.of("pilot-plan", "pilot-apply").contains(command);
+			boolean plan = args.length == 2 && Set.of("plan", "pilot-plan").contains(command);
+			boolean apply = (args.length == 3 || args.length == 4) && Set.of("apply", "pilot-apply").contains(command) &&
 					CatalogImportManifest.hash(args[2]);
 			CatalogImportManifest.check(plan || apply, "expected-plan-or-apply");
 			String token = System.getenv("CATALOG_IMPORT_FIXTURE_TOKEN");
@@ -29,7 +31,9 @@ public final class CatalogImportCli {
 				CatalogImportService.verifyScope(connection, token);
 			}
 			var plain = new ObjectMapper();
-			var manifest = CatalogImportManifest.load(Path.of(args[1]), plain);
+			var manifest = pilot
+					? CatalogImportManifest.loadLiteApiPilot(Path.of(args[1]), plain, System.getenv("CATALOG_LITEAPI_PILOT_SHA256"))
+					: CatalogImportManifest.load(Path.of(args[1]), plain);
 			// A loopback-only, short-lived context reuses the exact JPA/cache/Media transaction contract.
 			try (var context = new SpringApplicationBuilder(BackendApplication.class).logStartupInfo(false).run(
 					"--server.address=127.0.0.1", "--server.port=0", "--spring.profiles.active=schema-managed",
@@ -49,7 +53,8 @@ public final class CatalogImportCli {
 		} catch (Exception failure) {
 			var safeErrors = Set.of("isolated-import-scope-required", "stale-revision", "different-manifest-for-revision",
 					"resume-existing-revision", "catalog-import-busy", "stale-plan", "dataset-hash", "media-hash",
-					"review-version", "dataset-version", "expected-plan-or-apply");
+					"review-version", "dataset-version", "expected-plan-or-apply", "pilot-scope", "pilot-manifest",
+					"pilot-dataset", "pilot-row-count", "pilot-stay", "pilot-room");
 			System.err.println(safeErrors.contains(String.valueOf(failure.getMessage())) ?
 					failure.getMessage() : "catalog-import-refused");
 			exit = 1;
