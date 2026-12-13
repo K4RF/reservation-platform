@@ -145,8 +145,16 @@ function inspectDetail(data, hotel) {
   };
 }
 
-export async function probeLiteApi({ key, transport = fetch, sleep = delay }) {
+export async function probeLiteApi({
+  key,
+  transport = fetch,
+  sleep = delay,
+  onVerified,
+  sample = 1,
+}) {
   const secret = checkedKey(key);
+  if (!Number.isInteger(sample) || sample < 1 || sample > 3)
+    fail("invalid-sample");
   let requests = 0;
   const take = async (endpoint, params) => {
     if (requests > 0) await sleep(1250);
@@ -174,13 +182,16 @@ export async function probeLiteApi({ key, transport = fetch, sleep = delay }) {
     if (new Set(valid.map((x) => identifier(x.id))).size !== valid.length)
       fail("duplicate-hotel-id", 200);
     report.seoulHotels = valid.length;
-    if (!valid.length) fail("no-verified-seoul-hotel", 200);
-    const hotel = { id: identifier(valid[0].id), name: valid[0].name };
+    if (valid.length < sample) fail("no-verified-seoul-hotel", 200);
+    const selected = valid[sample - 1];
+    const hotel = { id: identifier(selected.id), name: selected.name };
     const snapshots = [];
-    for (let n = 0; n < 3; n++)
-      snapshots.push(
-        inspectDetail(await take("hotel", { hotelId: hotel.id }), hotel),
-      );
+    let source;
+    for (let n = 0; n < 3; n++) {
+      const detail = await take("hotel", { hotelId: hotel.id });
+      snapshots.push(inspectDetail(detail, hotel));
+      if (n === 0 && onVerified) source = detail;
+    }
     const [first, ...repeats] = snapshots;
     Object.assign(report, {
       detailReads: snapshots.length,
@@ -196,6 +207,7 @@ export async function probeLiteApi({ key, transport = fetch, sleep = delay }) {
     });
     if (!report.stableRoomIdsNamesAndOccupancy)
       fail("room-contract-changed", 200);
+    if (onVerified) await onVerified(source);
     return { ...report, requests, status: "passed" };
   } catch (error) {
     return {

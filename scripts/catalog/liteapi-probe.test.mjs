@@ -93,6 +93,8 @@ test("flags identity/name/capacity drift, and distinguishes 401, 403, and 429", 
       ++calls === 1
         ? json([hotel])
         : detail([{ ...room(2), maxOccupancy: calls }]),
+    onVerified: () =>
+      assert.fail("unstable data must not reach pilot projection"),
   });
   assert.equal(drift.reason, "room-contract-changed");
   for (const [status, reason] of [
