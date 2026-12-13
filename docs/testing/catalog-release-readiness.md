@@ -1,8 +1,8 @@
 # 실제 카탈로그 품질 및 배포 인계 검증 (#400)
 
-**판정: 서울 LiteAPI 텍스트 파일럿의 입력 검증은 통과했다. 실제 배포 준비는 보류다.**
-[#402 배포 인계](../operations/catalog-release-handoff.md)에 승인된 배치, 최초·반복 Import와 독립 DB/Media 복원
-영수증이 아직 없다. PR 병합과 파일럿 해시 일치는 이 완료 조건을 대신하지 않는다.
+**판정: 실제 텍스트 파일럿의 격리 독립 재현까지 검증한다. 실제 배포 준비는 보류다.**
+[#402 인계](../operations/catalog-release-handoff.md)의 격리 텍스트 증거는 시뮬레이션과 공개용 배포 승인,
+실제 분포의 성능 측정을 대신하지 않는다.
 
 ## 읽기 전용 파일럿 검증
 
@@ -24,6 +24,25 @@ node --test scripts/catalog/catalog-readiness-audit.test.mjs
   중복·부모 불일치나 체크섬 오류가 없었다. 사진 0개는 **이 텍스트 파일럿에 포함되지 않았다**는 뜻이며, 사진
   권리나 지역 전체의 가용성에 대한 판정이 아니다. 이전 보류 표본은 현재 출처 증거 형식이 없어 거절했다.
 
+## 같은 실제 표본의 독립 격리 재현
+
+[#402의 실제 Import 구현](https://github.com/K4RF/reservation-platform/pull/415)을 먼저 적용한 뒤, 동일 실행 ID로
+`node scripts/integration/run.mjs --catalog-liteapi-verify=pilot-XXXXXX`를 실행한다.
+별도 스택에 최초·반복 적용하고, 각 실행마다 다시 빈 MySQL/Redis와 빈 Media 인벤토리로 복원한다.
+원본·독립 실행의 백업 폴더를 차례로 넘겨 결과를 비교한다.
+
+```sh
+node scripts/catalog/catalog-readiness-audit.mjs pilot-XXXXXX liteapi-backup-AAAAAA liteapi-backup-BBBBBB
+```
+
+두 영수증이 **같은 정규화 Dataset 해시**를 가리키는지, 서로 다른 실행 목적, 각 SQL·Media 백업 해시, V6,
+dry-run 쓰기 0, 재실행 쓰기 0과 복원 후 쓰기 0을 대조한다. 생성 시각을 포함하는 두 SQL 덤프의 바이트가
+서로 같을 것을 요구하지는 않는다. 각 덤프는 해당 복원본과 일치해야 한다. 영수증은 로컬 실행 증거이지
+공급자 라이선스나 제3자 서명이 아니다.
+
+실제 결과: 같은 서울 숙소 1곳·객실 16개의 입력을 두 새 MySQL에 각각 적용했다. 각 실행에서 고유 매핑 17개와
+반복 쓰기 0건을 확인했고, 두 빈 복원 대상에서 V6·DB/Media 해시·상세 응답·복원 후 무변경 재실행을 대조했다.
+
 ## #402 인계 후에만 수행할 검증
 
 | 확인할 것 | 받을 근거와 재현 절차 |
@@ -37,5 +56,6 @@ node --test scripts/catalog/catalog-readiness-audit.test.mjs
 
 기존 [합성 회귀](production-readiness-regression.md), [격리 Catalog Import 리허설](../operations/catalog-release-handoff.md),
 [가드된 부하 실행기](../../load-test/README.md)와 별도로 실제 입력에서 수행한 항목과 결과만 위에 추가한다.
-로컬 Docker가 실행 중이 아니어서 이번 로컬 실행은 파일 감사·스크립트 회귀로 제한했다. 원격 CI의 합성 리허설은
-실제 파일럿 적용·복원·부하 시험과 별개다. AWS/운영 배포나 기존 목업 변경은 이 이슈의 실행 범위가 아니다.
+로컬 실제 파일럿 HTTP 검증은 비활성 상태의 숙소·객실 상세, 사진 없음, 활성 목록에서의 제외까지다. 실제 분포의 날짜
+검색/가용성 부하와 데모 예약 전체 흐름은 별도이며, 원격 CI의 합성 결과와 합쳐서 보고하지 않는다.
+AWS/운영 배포나 기존 목업 변경은 이 이슈의 실행 범위가 아니다.
