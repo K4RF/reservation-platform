@@ -32,7 +32,13 @@ const recovery = process.argv.slice(2).includes("--recovery");
 const locations = process.argv.slice(2).includes("--locations");
 const mediaRelocation = process.argv.slice(2).includes("--media-relocation");
 const backupRestore = process.argv.slice(2).includes("--backup-restore");
-const catalogImport = process.argv.slice(2).includes("--catalog-import");
+const pilotArg = process.argv
+  .slice(2)
+  .find((arg) =>
+    /^--catalog-liteapi-(?:pilot|verify)=pilot-[A-Za-z0-9]{6}$/.test(arg),
+  );
+const catalogImport =
+  process.argv.slice(2).includes("--catalog-import") || Boolean(pilotArg);
 const allowedArgs = new Set([
   "--hold",
   "--auth",
@@ -44,6 +50,7 @@ const allowedArgs = new Set([
   "--media-relocation",
   "--backup-restore",
   "--catalog-import",
+  ...(pilotArg ? [pilotArg] : []),
 ]);
 const allowedEnv =
   /^(path|pathext|systemroot|systemdrive|windir|comspec|home|homedrive|homepath|userprofile|appdata|localappdata|programdata|programfiles(?:\(x86\))?|programw6432|temp|tmp|tmpdir|lang)$/i;
@@ -213,7 +220,7 @@ let passed = false;
 try {
   if (process.argv.slice(2).some((arg) => !allowedArgs.has(arg)))
     throw new Error(
-      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import",
+      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import | --catalog-liteapi-pilot=pilot-XXXXXX | --catalog-liteapi-verify=pilot-XXXXXX",
     );
   if (
     (mediaRelocation || backupRestore || catalogImport) &&
@@ -308,6 +315,11 @@ try {
   mkdirSync(local, { recursive: true });
   if (!inside(root, realpathSync(local)))
     throw new Error("The local scratch root is outside the repository");
+  let pilot;
+  if (pilotArg) {
+    const { readLiteApiPilot } = await import("./catalog-liteapi-pilot.mjs");
+    pilot = readLiteApiPilot(realpathSync(local), pilotArg.split("=")[1]);
+  }
   scratch = mkdtempSync(join(local, "integration-"));
   const backendCwd = join(scratch, "backend");
   mkdirSync(backendCwd);
@@ -412,44 +424,34 @@ try {
     )
       throw new Error(`Isolated schema ${action} failed`);
   };
+  const newRestoreEnvironment = (slot) => {
+    if (
+      currentBackend ||
+      !["early", "late", "liteapi"].includes(slot) ||
+      projects.has(`${project}-${slot}`)
+    )
+      throw new Error("Expected stopped Backend and fresh restore namespace");
+    compose(["stop"]);
+    activeProject = `${project}-${slot}`;
+    projects.set(activeProject, newCredentials());
+    for (const kind of ["container", "volume", "network"]) {
+      if (
+        docker([
+          kind,
+          "ls",
+          ...(kind === "container" ? ["-a"] : []),
+          "-q",
+          "--filter",
+          `label=com.docker.compose.project=${activeProject}`,
+        ])
+      )
+        throw new Error("Restore project is not empty");
+    }
+    console.log(`Provisioning fresh isolated restore project ${activeProject}`);
+    compose(["up", "-d", "--wait", "--wait-timeout", "150", "mysql", "redis"]);
+  };
   if (backupRestore) {
     const { verifyBackupRestore } = await import("./backup-restore.mjs");
-    const newRestoreEnvironment = (slot) => {
-      if (
-        currentBackend ||
-        !["early", "late"].includes(slot) ||
-        projects.has(`${project}-${slot}`)
-      )
-        throw new Error("Expected stopped Backend and fresh restore namespace");
-      compose(["stop"]);
-      activeProject = `${project}-${slot}`;
-      projects.set(activeProject, newCredentials());
-      for (const kind of ["container", "volume", "network"]) {
-        if (
-          docker([
-            kind,
-            "ls",
-            ...(kind === "container" ? ["-a"] : []),
-            "-q",
-            "--filter",
-            `label=com.docker.compose.project=${activeProject}`,
-          ])
-        )
-          throw new Error("Restore project is not empty");
-      }
-      console.log(
-        `Provisioning fresh isolated restore project ${activeProject}`,
-      );
-      compose([
-        "up",
-        "-d",
-        "--wait",
-        "--wait-timeout",
-        "150",
-        "mysql",
-        "redis",
-      ]);
-    };
     await verifyBackupRestore({
       apiOrigin,
       sql,
@@ -461,18 +463,22 @@ try {
       schema,
     });
   } else if (catalogImport) {
-    const { verifyCatalogImport } = await import("./catalog-import.mjs");
     schema("migrate");
     const token = randomBytes(16).toString("hex");
     sql(
       `INSERT INTO catalog_import_guard (id, fixture_token) VALUES (1,'${token}');`,
     );
-    const creds = projects.get(activeProject),
-      mediaRoot = join(scratch, "media");
+    const mediaRoot = join(scratch, "media");
     mkdirSync(mediaRoot);
     await startBackend(mediaRoot, true);
-    const runCatalogCommand = (main, args, scope = token) =>
+    const runCatalogCommand = (
+      main,
+      args,
+      scope = token,
+      targetMedia = mediaRoot,
+    ) =>
       new Promise((resolve, reject) => {
+        const creds = projects.get(activeProject);
         const child = spawn(
           javaExecutable,
           launcherArgs(
@@ -485,8 +491,9 @@ try {
               ...backendEnv,
               MYSQL_USER: creds.MYSQL_USER,
               MYSQL_PASSWORD: creds.MYSQL_PASSWORD,
-              MEDIA_STORAGE_ROOT: mediaRoot,
+              MEDIA_STORAGE_ROOT: targetMedia,
               CATALOG_IMPORT_FIXTURE_TOKEN: scope,
+              ...(pilot && { CATALOG_LITEAPI_PILOT_SHA256: pilot.datasetHash }),
               RESERVATION_IDEMPOTENCY_CLEANUP_ENABLED: "false",
             },
             cwd: backendCwd,
@@ -520,14 +527,40 @@ try {
           });
         });
       });
-    await verifyCatalogImport({
-      cli: (args, scope) => runCatalogCommand("CatalogImportCli", args, scope),
-      demo: (args, scope) => runCatalogCommand("CatalogDemoCli", args, scope),
-      sql,
-      apiOrigin,
-      scratch,
-      mediaRoot,
-    });
+    if (pilot) {
+      const { verifyLiteApiPilot } =
+        await import("./catalog-liteapi-pilot.mjs");
+      await verifyLiteApiPilot({
+        pilot,
+        sql,
+        compose,
+        schema,
+        local,
+        mediaRoot,
+        apiOrigin,
+        startBackend,
+        stopBackend,
+        newRestoreEnvironment,
+        seedGuard: () =>
+          sql(
+            `INSERT INTO catalog_import_guard (id, fixture_token) VALUES (1,'${token}');`,
+          ),
+        cli: (args, target) =>
+          runCatalogCommand("CatalogImportCli", args, token, target),
+        independent: pilotArg.startsWith("--catalog-liteapi-verify="),
+      });
+    } else {
+      const { verifyCatalogImport } = await import("./catalog-import.mjs");
+      await verifyCatalogImport({
+        cli: (args, scope) =>
+          runCatalogCommand("CatalogImportCli", args, scope),
+        demo: (args, scope) => runCatalogCommand("CatalogDemoCli", args, scope),
+        sql,
+        apiOrigin,
+        scratch,
+        mediaRoot,
+      });
+    }
   } else if (mediaRelocation) {
     const { verifyMediaRelocation } = await import("./media-relocation.mjs");
     await verifyMediaRelocation({
