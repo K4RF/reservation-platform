@@ -16,8 +16,10 @@ public final class CatalogDemoCli {
 
 	public static void main(String[] args) {
 		try {
-			boolean plan = args.length == 3 && "plan".equals(args[0]);
-			boolean apply = args.length == 4 && "apply".equals(args[0]) && CatalogImportManifest.hash(args[3]);
+			String command = args.length == 0 ? "" : args[0];
+			boolean pilot = Set.of("pilot-plan", "pilot-apply").contains(command);
+			boolean plan = args.length == 3 && Set.of("plan", "pilot-plan").contains(command);
+			boolean apply = args.length == 4 && Set.of("apply", "pilot-apply").contains(command) && CatalogImportManifest.hash(args[3]);
 			check(plan || apply, "expected-plan-or-apply");
 			String token = System.getenv("CATALOG_IMPORT_FIXTURE_TOKEN");
 			String url = System.getenv("DB_URL");
@@ -27,7 +29,9 @@ public final class CatalogDemoCli {
 			var json = new ObjectMapper();
 			try (var db = DriverManager.getConnection(url, System.getenv("MYSQL_USER"), System.getenv("MYSQL_PASSWORD"))) {
 				CatalogImportService.verifyScope(db, token);
-				var review = CatalogDemoReview.load(Path.of(args[1]), Path.of(args[2]), json);
+				var review = pilot
+						? CatalogDemoReview.loadLiteApiPilot(Path.of(args[1]), Path.of(args[2]), json, System.getenv("CATALOG_LITEAPI_PILOT_SHA256"))
+						: CatalogDemoReview.load(Path.of(args[1]), Path.of(args[2]), json);
 				db.setTransactionIsolation(apply ? Connection.TRANSACTION_READ_COMMITTED : Connection.TRANSACTION_REPEATABLE_READ);
 				db.setReadOnly(plan);
 				if (apply) check(CatalogImportService.lock(db, true), "catalog-import-busy");

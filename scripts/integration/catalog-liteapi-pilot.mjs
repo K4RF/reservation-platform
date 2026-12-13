@@ -115,6 +115,8 @@ export async function verifyLiteApiPilot({
   newRestoreEnvironment,
   seedGuard,
   cli,
+  demo,
+  scratch,
   independent,
 }) {
   const targetRows = pilot.rooms.length + 1;
@@ -145,6 +147,17 @@ export async function verifyLiteApiPilot({
   ];
   const protectedSnapshot = () =>
     sql("CHECKSUM TABLE " + protectedTables.join(",") + " EXTENDED");
+  const stableOutsideDemo = () =>
+    sql(
+      "CHECKSUM TABLE " +
+        protectedTables
+          .filter(
+            (table) =>
+              !["room_inventories", "room_daily_prices"].includes(table),
+          )
+          .join(",") +
+        " EXTENDED",
+    );
   const mapSnapshot = () =>
     sql(
       "SELECT entity_kind,external_key,COALESCE(accommodation_id,room_id),applied_sha256 FROM catalog_import_mappings ORDER BY entity_kind,external_key",
@@ -156,6 +169,7 @@ export async function verifyLiteApiPilot({
   const mediaEmpty = (target) =>
     tableCount("catalog_media") === 0 && readdirSync(target).length === 0;
   const protectedBefore = protectedSnapshot();
+  const stableBefore = stableOutsideDemo();
   check(
     protectedBefore.split(/\r?\n/).length === protectedTables.length &&
       !protectedBefore.includes("NULL"),
@@ -268,6 +282,115 @@ export async function verifyLiteApiPilot({
     `PASS LiteAPI pilot: dry-run, pause/resume, ${targetRows} stable mappings, repeat no-op and HTTP`,
   );
 
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    dateStyle: "short",
+  }).format(new Date());
+  check(/^\d{4}-\d{2}-\d{2}$/.test(day), "invalid Seoul business date");
+  const night = (offset) =>
+    new Date(Date.parse(day + "T00:00:00Z") + offset * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const inspectDemo = async (file, target) => {
+    const result = await demo(["pilot-plan", pilot.manifestPath, file], target);
+    check(
+      result.code === 0 && /^[a-f0-9]{64}$/.test(result.value?.planHash),
+      "demo plan refused: " + (result.error ?? "invalid-plan"),
+    );
+    return result.value;
+  };
+  const demoFiles = [];
+  for (const [index, room] of pilot.rooms.entries()) {
+    const file = join(scratch, `pilot-demo-${index}.json`);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        classification: "liteapi-isolated-demo",
+        roomKey: room.key,
+        firstNight: day,
+        nights: 180,
+        basePrice: "100000",
+        dailyPrice: "90000",
+        quantity: 2,
+        bookingPolicy: false,
+      }),
+      { flag: "wx", mode: 0o600 },
+    );
+    demoFiles.push(file);
+    const preview = await inspectDemo(file);
+    check(
+      preview.accommodationId === stayId &&
+        preview.roomId === ids.get("ROOM:" + room.key.slice(1).join("/")) &&
+        preview.priceDates.length === 180 &&
+        preview.inventoryDates.length === 180 &&
+        !preview.addBookingPolicy &&
+        tableCount("room_daily_prices") === index * 180 &&
+        tableCount("room_inventories") === index * 180,
+      "demo dry-run changed state or missed nights",
+    );
+    const written = await demo([
+      "pilot-apply",
+      pilot.manifestPath,
+      file,
+      preview.planHash,
+    ]);
+    check(
+      written.code === 0 && written.value?.planHash === preview.planHash,
+      "demo apply failed without replay",
+    );
+    const noOp = await inspectDemo(file);
+    check(
+      noOp.priceDates.length === 0 &&
+        noOp.inventoryDates.length === 0 &&
+        (await demo(["pilot-apply", pilot.manifestPath, file, noOp.planHash]))
+          .code === 0 &&
+        tableCount("catalog_demo_batches") === index + 1,
+      "demo replay added a write",
+    );
+  }
+  const daysPerRoom = 180;
+  const expectedRows = pilot.rooms.length * daysPerRoom;
+  check(
+    tableCount("room_daily_prices") === expectedRows &&
+      tableCount("room_inventories") === expectedRows &&
+      stableOutsideDemo() === stableBefore &&
+      mapSnapshot() === mappings &&
+      receipt() === recorded,
+    "demo counts differ or non-demo data changed",
+  );
+  const restoredCheck = protectedSnapshot();
+  const verifyDemo = async () => {
+    const price = await get(
+      `/api/v1/rooms/${ids.get("ROOM:" + pilot.rooms[0].key.slice(1).join("/"))}/prices/${night(179)}`,
+    );
+    check(
+      price.nightlyPrice === 90000 && price.source === "DAILY",
+      "last seeded daily price differs",
+    );
+    for (const [table, date, invalid] of [
+      ["room_daily_prices", "stay_date", "nightly_price<>90000"],
+      [
+        "room_inventories",
+        "inventory_date",
+        "total_quantity<>2 OR reserved_quantity<>0 OR sale_status<>'OPEN'",
+      ],
+    ]) {
+      const covered =
+        sql(`SELECT COUNT(*) FROM (SELECT room_id FROM ${table} GROUP BY room_id
+        HAVING COUNT(*)=180 AND MIN(${date})='${day}' AND MAX(${date})='${night(179)}' AND SUM(${invalid})=0) covered;`);
+      check(
+        Number(covered) === pilot.rooms.length &&
+          tableCount(table) === expectedRows,
+        "demo window or values differ",
+      );
+    }
+  };
+  await verifyDemo();
+  console.log(
+    `PASS 180-night simulation: ${expectedRows} daily prices and ${expectedRows} inventory rows, replay no-op`,
+  );
+
   await stopBackend();
   // The fixture secret is intentionally not part of the sealed backup.
   sql("DELETE FROM catalog_import_guard WHERE id = 1");
@@ -325,7 +448,7 @@ export async function verifyLiteApiPilot({
     hash(dump()) === stored.sqlSha256 &&
       mapSnapshot() === mappings &&
       receipt() === recorded &&
-      protectedSnapshot() === protectedBefore,
+      protectedSnapshot() === restoredCheck,
     "restored checksum, mappings or receipt differs",
   );
   const restoreMedia = join(bundle, "restored-media");
@@ -340,8 +463,16 @@ export async function verifyLiteApiPilot({
       same(afterRestore.value, completed.value) &&
       mapSnapshot() === mappings &&
       receipt() === recorded &&
-      protectedSnapshot() === protectedBefore,
+      protectedSnapshot() === restoredCheck,
     "restored replay was not a no-op",
+  );
+  await verifyDemo();
+  const restoredDemo = await inspectDemo(demoFiles[0], restoreMedia);
+  check(
+    restoredDemo.priceDates.length === 0 &&
+      restoredDemo.inventoryDates.length === 0 &&
+      tableCount("catalog_demo_batches") === pilot.rooms.length,
+    "restored demo was not a no-op",
   );
   save(
     "verification.json",
@@ -362,6 +493,15 @@ export async function verifyLiteApiPilot({
         independentRestore: true,
         restoredReplayWrites: 0,
         mediaFiles: 0,
+        demo: {
+          daysPerRoom,
+          firstNight: day,
+          endExclusive: night(180),
+          priceRows: expectedRows,
+          inventoryRows: expectedRows,
+          replayWrites: 0,
+          restored: true,
+        },
         productionReady: false,
       },
       null,

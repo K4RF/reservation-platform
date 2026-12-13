@@ -69,4 +69,26 @@ class CatalogLiteApiPilotManifestTest {
 		assertEquals("dataset-hash", assertThrows(IllegalArgumentException.class,
 				() -> CatalogImportManifest.loadLiteApiPilot(manifest, json, valid)).getMessage());
 	}
+
+	@Test
+	void permitsOnlySeparateBoundedPriceInventoryDemoForTheRealPilot() throws Exception {
+		String hash = fixture("stay", false);
+		Path manifest = folder.resolve("manifest.json");
+		Path demo = folder.resolve("demo.json");
+		String input = """
+				{"version":1,"classification":"liteapi-isolated-demo","roomKey":["liteapi","stay","room"],
+				"basePrice":"100000","dailyPrice":"90000","quantity":2,"firstNight":"2026-12-14",
+				"nights":180,"bookingPolicy":false}
+				""";
+		Files.writeString(demo, input);
+		var review = CatalogDemoReview.loadLiteApiPilot(manifest, demo, json, hash);
+		assertEquals(180, java.time.temporal.ChronoUnit.DAYS.between(review.firstNight(), review.endExclusive()));
+		assertEquals(2, review.quantity());
+		assertThrows(IllegalArgumentException.class, () -> CatalogDemoReview.load(manifest, demo, json));
+		for (String invalid : java.util.List.of(input.replace("180", "181"), input.replace("false", "true"),
+				input.replace("liteapi-isolated-demo", "synthetic-demo"))) {
+			Files.writeString(demo, invalid);
+			assertThrows(IllegalArgumentException.class, () -> CatalogDemoReview.loadLiteApiPilot(manifest, demo, json, hash));
+		}
+	}
 }
