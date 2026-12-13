@@ -42,9 +42,14 @@ const benchmarkArg = process.argv
   .find((arg) =>
     /^--catalog-liteapi-performance=liteapi-backup-[A-Za-z0-9]{6}$/.test(arg),
   );
+const demoMediaArg = process.argv
+  .slice(2)
+  .find((arg) =>
+    /^--catalog-demo-media=liteapi-backup-[A-Za-z0-9]{6}$/.test(arg),
+  );
 const catalogImport =
   process.argv.slice(2).includes("--catalog-import") ||
-  Boolean(pilotArg || benchmarkArg);
+  Boolean(pilotArg || benchmarkArg || demoMediaArg);
 const allowedArgs = new Set([
   "--hold",
   "--auth",
@@ -58,6 +63,7 @@ const allowedArgs = new Set([
   "--catalog-import",
   ...(pilotArg ? [pilotArg] : []),
   ...(benchmarkArg ? [benchmarkArg] : []),
+  ...(demoMediaArg ? [demoMediaArg] : []),
 ]);
 const allowedEnv =
   /^(path|pathext|systemroot|systemdrive|windir|comspec|home|homedrive|homepath|userprofile|appdata|localappdata|programdata|programfiles(?:\(x86\))?|programw6432|temp|tmp|tmpdir|lang)$/i;
@@ -227,7 +233,7 @@ let passed = false;
 try {
   if (process.argv.slice(2).some((arg) => !allowedArgs.has(arg)))
     throw new Error(
-      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import | --catalog-liteapi-pilot=pilot-XXXXXX | --catalog-liteapi-verify=pilot-XXXXXX | --catalog-liteapi-performance=liteapi-backup-XXXXXX",
+      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import | --catalog-liteapi-pilot=pilot-XXXXXX | --catalog-liteapi-verify=pilot-XXXXXX | --catalog-liteapi-performance=liteapi-backup-XXXXXX | --catalog-demo-media=liteapi-backup-XXXXXX",
     );
   if (
     (mediaRelocation || backupRestore || catalogImport) &&
@@ -324,12 +330,12 @@ try {
     throw new Error("The local scratch root is outside the repository");
   let pilot;
   let benchmarkBackup;
-  if (benchmarkArg) {
+  if (benchmarkArg || demoMediaArg) {
     const { readDemoBenchmarkBackup } =
       await import("./liteapi-catalog-performance.mjs");
     benchmarkBackup = readDemoBenchmarkBackup(
       realpathSync(local),
-      benchmarkArg.split("=")[1],
+      (benchmarkArg ?? demoMediaArg).split("=")[1],
     );
   }
   if (pilotArg) {
@@ -477,6 +483,18 @@ try {
       stopBackend,
       newRestoreEnvironment,
       schema,
+    });
+  } else if (demoMediaArg) {
+    const { seedGeneratedDemoMedia } = await import("./liteapi-demo-media.mjs");
+    await seedGeneratedDemoMedia({
+      backup: benchmarkBackup,
+      sql,
+      compose,
+      schema,
+      apiOrigin,
+      local: realpathSync(local),
+      startBackend,
+      stopBackend,
     });
   } else if (benchmarkBackup) {
     const { benchmarkRestoredDemo } =

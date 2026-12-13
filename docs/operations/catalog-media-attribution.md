@@ -28,6 +28,29 @@ node scripts/catalog/liteapi-media-preflight.mjs pilot-XXXXXX --confirm=metadata
 연결된 증거를 받아야 한다. 공급자 답변이 여러 파일을 덮는다면 허용 대상 목록이나 식별 규칙이 필요하다.
 확인 전에는 LiteAPI CDN을 기존 안전 다운로더의 허용 목록에 넣거나, LiteAPI 사진을 기존 공개 라이선스로 분류하지 않는다.
 
+## AI 생성 예시 이미지로 격리 카탈로그 채우기
+
+실제 파일 권리 검증과 별도로, 포트폴리오 데모에는 직접 만든 가상의 숙소 외관과 객실 이미지를 사용할 수 있다.
+이번 예시 이미지는 기존 숙소와 무관한 완전 가상 장면이다. 각 이미지 중앙에 `DEMO IMAGE`가 들어 있고,
+공개 API의 대체 텍스트에도 **실제 숙소·객실 사진 아님**을 넣는다. ADMIN에는 AI 생성 출처를 보존한다.
+기존 공개 Attribution은 승인된 외부 사진의 라이선스 전용이므로 이 이미지에 가짜 외부 라이선스를 붙이지 않는다.
+
+```sh
+node scripts/integration/run.mjs --catalog-demo-media=liteapi-backup-XXXXXX
+```
+
+이 모드는 승인된 180일 텍스트 백업을 새 격리 MySQL에 복원하며, `.local/catalog-demo-images/demo-stay.png`와
+`demo-room.png`만 사용한다. 외관 1장은 숙소 앨범에, 가상 객실 1장은 객실마다 별도의 대표 이미지로 등록한다.
+각 앨범의 최신 ETag와 기존 ADMIN multipart를 사용하며, 실패한 쓰기를 자동 재실행하지 않는다.
+관리자 원천 표시, 캐시를 거친 공개 상세, 대표 이미지와 실제 파일 응답을 대조한다.
+
+등록한 DB와 저장 파일의 쌍은 `.local/liteapi-generated-media-*/`에 남는다. `database.sql`, `media/`,
+`media.json`, `manifest.json`을 함께 유지한다. 성공 시 실행기가 생성한 컨테이너·볼륨은 정리하며, 기존 개발 DB,
+숙소 활성 상태, 기본/일일 가격, 재고·예약은 바꾸지 않는다. 임시 ADMIN은 백업 전에 제거한다.
+이 산출물과 원본 이미지는 Git에서 제외하고, 실제 LiteAPI 사진 검증·권리·배포 증거로 사용하지 않는다.
+실제 격리 실행에서는 숙소 1곳과 객실 16개에 총 17건을 등록했다. 원본은 별개의 이미지 2장이고, 객실 16개의
+이미지는 같은 예시 원본에서 각각 별도의 Media ID와 파일로 저장됐다.
+
 ## 파일별 승인과 소유자 확인
 
 1. [#396 정규화 결과](catalog-normalization.md)의 숙소 또는 객실 키가 하나만 존재하고 `valid`인지 확인한다.
