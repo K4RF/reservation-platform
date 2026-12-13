@@ -361,6 +361,7 @@ f0.6.0의 이슈별 증거, 최종 사용자 검수 절차와 다음 성능 테�
 - [MySQL·Media 백업·독립 복원과 Kafka 오프셋 대조 (#383)](docs/operations/backup-restore.md)
 - [개발 카탈로그 출처 조사와 읽기 전용 정리 계획 (#394)](docs/operations/catalog-cleanup-audit.md)
 - [실제 숙소 공급자·API·권리 검토 (#401)](docs/operations/catalog-source-review.md) · [제한 표본 및 인계 계획](docs/operations/catalog-source-validation.md)
+- [LiteAPI 숙소·객실 샌드박스 검증 및 사용 범위 (#402)](docs/operations/catalog-liteapi-evaluation.md)
 - [외부 카탈로그 Raw 수집 준비와 합성 CLI (#395)](docs/operations/catalog-raw-collection.md)
 - [카탈로그 정규화 규칙과 지역별 품질 보고 (#396)](docs/operations/catalog-normalization.md)
 - [외부 카탈로그 사진 권리 검토와 출처 표시 (#397)](docs/operations/catalog-media-attribution.md)

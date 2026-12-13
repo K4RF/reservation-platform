@@ -4,9 +4,10 @@
 [공급자 검토 #401](catalog-source-review.md)는 공식 명세와 공개 권리 정보를 대조한 결과다.
 [#395 제한 표본](catalog-raw-collection.md#인증된-제한-표본--2026-12-12)에서 인증 호출은 확인했지만,
 계정 할당량과 숙소·객실·사진별 저장/변형/배포 승인을 확보한 것은 아니다.
-작업 환경에서 확인한 Raw/Normalized manifest는 모두 합성으로 표기돼 있었다. 실제 수량·결측률·제외 사유와
-사용 가능한 사진 수는 미측정이며 0건으로 추정하지 않는다. [#400](https://github.com/K4RF/reservation-platform/issues/400)에
-넘길 실제 입력·체크섬·적용 영수증은 아직 없다.
+TourAPI 제한 Raw는 `live-pilot`로 배포 불가이고 기존 정규화는 합성 입력만 받는다.
+[LiteAPI 샌드박스](catalog-liteapi-evaluation.md)에서는 객실 ID·정원·반복 조회를 확인했으나, 공개 데모의 저장·표시와
+사진별 권리를 확인하지 못했다. [#400](https://github.com/K4RF/reservation-platform/issues/400)에 넘길 실제 배포용 입력·
+체크섬·적용 영수증은 아직 없다.
 
 ## 승인과 실행의 경계
 
