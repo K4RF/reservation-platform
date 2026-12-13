@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { auditTextPilot } from "./catalog-readiness-audit.mjs";
+import {
+  auditPilotReproductions,
+  auditTextPilot,
+} from "./catalog-readiness-audit.mjs";
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const type = {
@@ -138,4 +141,64 @@ test("held values stay held and source operating times must agree", () => {
   const result = auditTextPilot(...seal(f));
   assert.equal(result.pilotAudit, "held");
   assert.equal(result.releaseReadiness, "blocked");
+});
+
+test("compares the same Dataset with two separately sealed restore receipts", () => {
+  const datasetSha256 = digest("normalized");
+  const bundle = (purpose) => {
+    const database = Buffer.from("local SQL " + purpose);
+    const media = Buffer.from("[]\n");
+    const sqlSha256 = digest(database);
+    return {
+      database,
+      media,
+      backup: JSON.stringify({
+        ...type,
+        version: 1,
+        schema: 6,
+        datasetSha256,
+        sqlSha256,
+        mediaSha256: digest(media),
+      }),
+      verification: JSON.stringify({
+        version: 1,
+        purpose,
+        datasetSha256,
+        backupSha256: sqlSha256,
+        schema: 6,
+        stays: 1,
+        rooms: 16,
+        dryRunWrites: 0,
+        duplicateWrites: 0,
+        pausedAndResumed: true,
+        independentRestore: true,
+        restoredReplayWrites: 0,
+        mediaFiles: 0,
+        productionReady: false,
+      }),
+    };
+  };
+  const original = bundle("pilot-import-and-restore");
+  const independent = bundle("independent-reproduction");
+  const result = auditPilotReproductions(
+    datasetSha256,
+    16,
+    original,
+    independent,
+  );
+  assert.equal(result.restoresChecked, 2);
+  assert.throws(
+    () =>
+      auditPilotReproductions(digest("different"), 16, original, independent),
+    /dataset-mismatch/,
+  );
+  assert.throws(
+    () => auditPilotReproductions(datasetSha256, 16, original, original),
+    /receipt-incomplete/,
+  );
+  independent.database = Buffer.from("tampered");
+  assert.throws(
+    () => auditPilotReproductions(datasetSha256, 16, original, independent),
+    /backup-mismatch/,
+  );
 });

@@ -241,14 +241,85 @@ function readBounded(file, max) {
   return bytes;
 }
 
+export function auditPilotReproductions(
+  datasetSha,
+  roomCount,
+  original,
+  independent,
+) {
+  const expectedPurposes = [
+    "pilot-import-and-restore",
+    "independent-reproduction",
+  ];
+  for (const [i, bundle] of [original, independent].entries()) {
+    const backup = JSON.parse(bundle.backup);
+    const proof = JSON.parse(bundle.verification);
+    check(
+      /^[a-f0-9]{64}$/.test(datasetSha) &&
+        backup.datasetSha256 === datasetSha &&
+        proof.datasetSha256 === datasetSha,
+      "reproduction-dataset-mismatch",
+    );
+    check(
+      isPilot(backup) &&
+        backup.version === 1 &&
+        backup.schema === 6 &&
+        backup.sqlSha256 === digest(bundle.database) &&
+        backup.mediaSha256 === digest(bundle.media) &&
+        bundle.media.toString() === "[]\n" &&
+        proof.backupSha256 === backup.sqlSha256,
+      "reproduction-backup-mismatch",
+    );
+    check(
+      proof.version === 1 &&
+        proof.purpose === expectedPurposes[i] &&
+        proof.schema === 6 &&
+        proof.stays === 1 &&
+        proof.rooms === roomCount &&
+        proof.dryRunWrites === 0 &&
+        proof.duplicateWrites === 0 &&
+        proof.pausedAndResumed === true &&
+        proof.independentRestore === true &&
+        proof.restoredReplayWrites === 0 &&
+        proof.mediaFiles === 0 &&
+        proof.productionReady === false,
+      "reproduction-receipt-incomplete",
+    );
+  }
+  return {
+    datasetMatched: true,
+    isolatedRuns: 2,
+    schema: 6,
+    restoresChecked: 2,
+    duplicateWrites: 0,
+    mediaFiles: 0,
+  };
+}
+
+function readBundle(local, id) {
+  check(/^liteapi-backup-[A-Za-z0-9]{6}$/.test(id), "backup-id-required");
+  const folder = join(local, id);
+  check(
+    realpathSync(folder) === folder && lstatSync(folder).isDirectory(),
+    "unsafe-backup-directory",
+  );
+  return {
+    backup: readBounded(join(folder, "backup.json"), 16 * 1024),
+    verification: readBounded(join(folder, "verification.json"), 16 * 1024),
+    database: readBounded(join(folder, "database.sql"), 4 * 1024 * 1024),
+    media: readBounded(join(folder, "media.json"), 16 * 1024),
+  };
+}
+
 if (
   process.argv[1] &&
   pathToFileURL(process.argv[1]).href === import.meta.url
 ) {
   try {
-    const [, , pilot] = process.argv;
+    const [, , pilot, original, independent] = process.argv;
     check(
-      process.argv.length === 3 && /^pilot-[A-Za-z0-9]{6}$/.test(pilot),
+      [3, 5].includes(process.argv.length) &&
+        /^pilot-[A-Za-z0-9]{6}$/.test(pilot),
       "pilot-id-required",
     );
     const root = realpathSync(
@@ -259,11 +330,28 @@ if (
       realpathSync(folder) === folder && lstatSync(folder).isDirectory(),
       "unsafe-pilot-directory",
     );
+    const raw = readBounded(join(folder, "raw.json"), 128 * 1024);
+    const normalized = readBounded(join(folder, "normalized.json"), 128 * 1024);
     const result = auditTextPilot(
       readBounded(join(folder, "manifest.json"), 16 * 1024),
-      readBounded(join(folder, "raw.json"), 128 * 1024),
-      readBounded(join(folder, "normalized.json"), 128 * 1024),
+      raw,
+      normalized,
     );
+    if (original && independent) {
+      check(
+        original !== independent && result.pilotAudit === "passed",
+        "independent-reproduction-required",
+      );
+      const local = join(root, ".local");
+      result.isolatedReproduction = auditPilotReproductions(
+        digest(normalized),
+        result.counts.roomsChecked,
+        readBundle(local, original),
+        readBundle(local, independent),
+      );
+      result.releaseBlocker =
+        "pilot-reproduced-but-release-dataset-and-deployment-evidence-required";
+    }
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 2; // Report produced. No pilot can pass a release gate.
   } catch (error) {
