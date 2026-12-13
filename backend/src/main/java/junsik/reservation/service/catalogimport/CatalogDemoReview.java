@@ -24,12 +24,19 @@ record CatalogDemoReview(String sha256, CatalogImportManifest source, String pro
 			"dailyPrice", "quantity", "firstNight", "nights", "bookingPolicy");
 
 	static CatalogDemoReview load(Path sourcePath, Path demoPath, ObjectMapper json) throws IOException {
-		var source = CatalogImportManifest.load(sourcePath, json);
+		return load(CatalogImportManifest.load(sourcePath, json), demoPath, json, false);
+	}
+
+	static CatalogDemoReview loadLiteApiPilot(Path sourcePath, Path demoPath, ObjectMapper json, String expectedHash) throws IOException {
+		return load(CatalogImportManifest.loadLiteApiPilot(sourcePath, json, expectedHash), demoPath, json, true);
+	}
+
+	private static CatalogDemoReview load(CatalogImportManifest source, Path demoPath, ObjectMapper json, boolean pilot) throws IOException {
 		var bytes = CatalogImportManifest.read(demoPath, 4096);
 		var doc = json.readTree(bytes);
 		check(doc != null && doc.isObject() && doc.size() == FIELDS.size() && doc.propertyNames().containsAll(FIELDS)
 				&& doc.path("version").isInt()
-				&& doc.path("version").intValue() == 1 && "synthetic-demo".equals(doc.path("classification").asString())
+				&& doc.path("version").intValue() == 1 && (pilot ? "liteapi-isolated-demo" : "synthetic-demo").equals(doc.path("classification").asString())
 				&& doc.path("bookingPolicy").isBoolean(), "invalid-demo-review");
 		var key = doc.path("roomKey");
 		check(key.isArray() && key.size() == 3, "invalid-demo-review");
@@ -45,6 +52,8 @@ record CatalogDemoReview(String sha256, CatalogImportManifest source, String pro
 		check(ZoneId.getAvailableZoneIds().contains(zone) && in.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}")
 				&& out.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}") && !in.equals(out), "missing-operating-facts");
 		var first = LocalDate.parse(doc.path("firstNight").asString());
+		if (pilot) check("liteapi".equals(provider) && doc.path("nights").isInt() &&
+				doc.path("nights").intValue() == HORIZON && !doc.path("bookingPolicy").asBoolean(), "invalid-demo-review");
 		return new CatalogDemoReview(CatalogImportManifest.digest(bytes), source, provider, externalKey, ZoneId.of(zone),
 				LocalTime.parse(in), LocalTime.parse(out), price(doc.path("basePrice")), price(doc.path("dailyPrice")),
 				positiveInt(doc.path("quantity"), 1000), first, first.plusDays(positiveInt(doc.path("nights"), HORIZON)),

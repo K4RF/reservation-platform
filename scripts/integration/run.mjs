@@ -547,6 +547,9 @@ try {
           ),
         cli: (args, target) =>
           runCatalogCommand("CatalogImportCli", args, token, target),
+        demo: (args, target) =>
+          runCatalogCommand("CatalogDemoCli", args, token, target),
+        scratch,
         independent: pilotArg.startsWith("--catalog-liteapi-verify="),
       });
     } else {
