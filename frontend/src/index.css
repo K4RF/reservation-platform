@@ -1033,6 +1033,12 @@ legend {
   color: var(--color-on-primary);
   background: var(--color-primary);
 }
+.stay-calendar-grid button[aria-disabled='true'] {
+  color: var(--color-text-muted);
+  background: transparent;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
 @media (max-width: 48rem) {
   .compact-search-bar,
   .compact-search-with-city {

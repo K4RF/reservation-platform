@@ -91,6 +91,7 @@ function AccommodationDetail({ id }: { id: number }) {
             }
             accommodationId={id}
             accommodationName={state.data.name}
+            accommodationTimeZone={state.data.timeZone}
             accommodationImage={state.data.representativeImage}
             onBookingStageChange={setBookingStage}
             introduction={<AccommodationInfo accommodation={state.data} />}

@@ -21,6 +21,7 @@ import type { BookingContext } from '../../app/bookingContext'
 interface AvailabilityProps {
   accommodationId: number
   accommodationName?: string
+  accommodationTimeZone?: string
   onComplete?: (id: number) => void
   initialContext?: BookingContext | null
   onLoginRequired?: (context: BookingContext) => void
@@ -72,6 +73,7 @@ function AvailabilityForm(props: AvailabilityProps) {
         <CompactSearchBar
           prefix="availability"
           dates={draft}
+          timeZone={props.accommodationTimeZone}
           onDateChange={edit}
           guestCount={draft.guestCount}
           onGuestChange={(value) => edit('guestCount', value)}

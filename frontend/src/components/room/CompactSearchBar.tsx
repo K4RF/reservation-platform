@@ -17,6 +17,7 @@ export function CompactSearchBar({
   required = true,
   actionLabel,
   error,
+  timeZone,
 }: {
   prefix: string
   dates: StayDates
@@ -27,6 +28,7 @@ export function CompactSearchBar({
   required?: boolean
   actionLabel: string
   error?: string
+  timeZone?: string
 }) {
   return (
     <div className={`compact-search-bar${city ? ' compact-search-with-city' : ''}`}>
@@ -35,6 +37,7 @@ export function CompactSearchBar({
         prefix={prefix}
         labelPrefix={city ? '' : '숙박'}
         required={required}
+        timeZone={timeZone}
         draft={dates}
         onChange={onDateChange}
       />
