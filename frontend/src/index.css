@@ -1381,6 +1381,24 @@ legend {
   border-block: 1px solid var(--color-border);
   background: transparent;
 }
+.catalog-image-demo-label {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-start: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-sm);
+}
+.catalog-image-demo.catalog-gallery-placeholder {
+  aspect-ratio: 16 / 9;
+  max-block-size: 28.4375rem;
+}
+.room-detail-media .catalog-image-demo.catalog-gallery-placeholder {
+  aspect-ratio: 16 / 10;
+  max-block-size: min(22rem, 46dvh);
+}
 .catalog-gallery {
   position: relative;
   min-width: 0;

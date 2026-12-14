@@ -24,7 +24,9 @@ export function RoomCard({
     <article
       className={`accommodation-card catalog-room-card${detail ? ' catalog-room-card-exploration' : ''}${selection?.selected ? ' catalog-room-card-selected' : ''}`}
     >
-      {detail && <CatalogImage image={room.representativeImage} label="객실 사진" />}
+      {detail && (
+        <CatalogImage image={room.representativeImage} label="객실 사진" demoFallback="room" />
+      )}
       <div className="room-card-content">
         <h3>{room.name}</h3>
         <p>최대 {room.capacity}명</p>

@@ -167,7 +167,7 @@ export function RoomDetailDialog({
         {room && (
           <>
             <div className="room-detail-media">
-              <CatalogGallery images={room.images} label="객실 사진" inline />
+              <CatalogGallery images={room.images} label="객실 사진" inline demoFallback="room" />
             </div>
             <div className="room-detail-summary">
               <dl className="room-detail-facts">

@@ -2,15 +2,18 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import type { MediaResponse } from '../../api/media'
 import { CatalogImage } from './CatalogImage'
 import { SearchLayer } from '../room/SearchLayer'
+import type { DemoCatalogPhotoKind } from '../../utils/demoCatalogPhotos'
 
 export function CatalogGallery({
   images,
   label,
   inline = false,
+  demoFallback,
 }: {
   images: MediaResponse[]
   label: string
   inline?: boolean
+  demoFallback?: DemoCatalogPhotoKind
 }) {
   // Never carry a previous owner's selection/draft into a new album or replaced URL.
   return (
@@ -19,6 +22,7 @@ export function CatalogGallery({
       images={images}
       label={label}
       inline={inline}
+      demoFallback={demoFallback}
     />
   )
 }
@@ -26,17 +30,28 @@ function Gallery({
   images,
   label,
   inline,
+  demoFallback,
 }: {
   images: MediaResponse[]
   label: string
   inline: boolean
+  demoFallback?: DemoCatalogPhotoKind
 }) {
   const [open, setOpen] = useState(false)
   const [startIndex, setStartIndex] = useState(0)
   const trigger = useRef<HTMLButtonElement>(null)
   const id = useId()
   const close = useCallback(() => setOpen(false), [])
-  if (!images.length) return <CatalogImage image={null} label={label} />
+  if (!images.length)
+    return (
+      <CatalogImage
+        image={null}
+        label={label}
+        demoFallback={demoFallback}
+        priority
+        className="catalog-gallery-placeholder"
+      />
+    )
   if (inline) return <PhotoBrowser images={images} label={label} />
   return (
     <section className="catalog-gallery" aria-label={`${label} Gallery`}>
