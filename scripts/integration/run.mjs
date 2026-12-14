@@ -196,6 +196,45 @@ async function ready(child, url) {
   throw new Error("Application readiness timed out");
 }
 
+async function startFrontend() {
+  const vite = launch(
+    process.execPath,
+    [
+      join(frontend, "node_modules/vite/bin/vite.js"),
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "15199",
+      "--strictPort",
+    ],
+    frontend,
+    {
+      VITE_API_BASE_URL: "/api/v1",
+      API_PROXY_TARGET: apiOrigin,
+      VITE_OAUTH2_BACKEND_URL: apiOrigin,
+    },
+    "vite",
+  );
+  await ready(vite, `${webOrigin}/api/v1/accommodations`);
+}
+
+async function holdForBrowser(onFinish) {
+  console.log(`Browser: ${webOrigin}/   Swagger: ${apiOrigin}/swagger-ui.html`);
+  console.log(
+    "Press Enter when finished; only this run's resources will be removed.",
+  );
+  const input = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  try {
+    await input.question("");
+    onFinish?.();
+  } finally {
+    input.close();
+  }
+}
+
 async function freePort(port) {
   const listener = createServer();
   await new Promise((resolve, reject) => {
@@ -233,18 +272,23 @@ let passed = false;
 try {
   if (process.argv.slice(2).some((arg) => !allowedArgs.has(arg)))
     throw new Error(
-      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import | --catalog-liteapi-pilot=pilot-XXXXXX | --catalog-liteapi-verify=pilot-XXXXXX | --catalog-liteapi-performance=liteapi-backup-XXXXXX | --catalog-demo-media=liteapi-backup-XXXXXX",
+      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import | --catalog-liteapi-pilot=pilot-XXXXXX | --catalog-liteapi-verify=pilot-XXXXXX | --catalog-liteapi-performance=liteapi-backup-XXXXXX | --catalog-demo-media=liteapi-backup-XXXXXX [--hold]",
     );
   if (
     (mediaRelocation || backupRestore || catalogImport) &&
-    process.argv.length !== 3
+    (demoMediaArg && hold
+      ? process.argv.length !== 4
+      : process.argv.length !== 3)
   )
     throw new Error(
       "Media relocation, backup restore or catalog import must run on its own isolated stack",
     );
   const fixturePassword = process.env.INTEGRATION_FIXTURE_PASSWORD || undefined;
   const passwordBytes = Buffer.byteLength(fixturePassword ?? "");
-  if (fixturePassword && (!hold || passwordBytes > 72 || passwordBytes < 12))
+  if (
+    fixturePassword &&
+    (!hold || demoMediaArg || passwordBytes > 72 || passwordBytes < 12)
+  )
     throw new Error("Manual fixture password requires --hold and 12–72 bytes");
   if (
     !/^[1-9][0-9]{3,4}$/.test(mysqlPort) ||
@@ -319,7 +363,8 @@ try {
   )
     throw new Error("The generated Compose project is not empty");
   await Promise.all(
-    (mediaRelocation || backupRestore || catalogImport
+    ((mediaRelocation || backupRestore || catalogImport) &&
+    !(demoMediaArg && hold)
       ? ports.slice(1)
       : ports
     ).map(freePort),
@@ -485,8 +530,9 @@ try {
       schema,
     });
   } else if (demoMediaArg) {
-    const { seedGeneratedDemoMedia } = await import("./liteapi-demo-media.mjs");
-    await seedGeneratedDemoMedia({
+    const { seedGeneratedDemoMedia, verifyDemoMediaPreview } =
+      await import("./liteapi-demo-media.mjs");
+    const preview = await seedGeneratedDemoMedia({
       backup: benchmarkBackup,
       sql,
       compose,
@@ -495,7 +541,17 @@ try {
       local: realpathSync(local),
       startBackend,
       stopBackend,
+      previewRoot: hold ? scratch : undefined,
     });
+    if (preview) {
+      await startBackend(preview.mediaRoot, true);
+      await startFrontend();
+      await verifyDemoMediaPreview({ webOrigin, ...preview });
+      console.log(
+        `Verified demo preview: 1 accommodation and ${preview.rooms.length} rooms with covers`,
+      );
+      await holdForBrowser();
+    }
   } else if (benchmarkBackup) {
     const { benchmarkRestoredDemo } =
       await import("./liteapi-catalog-performance.mjs");
@@ -621,25 +677,7 @@ try {
     });
   } else {
     await startBackend(join(scratch, "media"));
-    const vite = launch(
-      process.execPath,
-      [
-        join(frontend, "node_modules/vite/bin/vite.js"),
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "15199",
-        "--strictPort",
-      ],
-      frontend,
-      {
-        VITE_API_BASE_URL: "/api/v1",
-        API_PROXY_TARGET: apiOrigin,
-        VITE_OAUTH2_BACKEND_URL: apiOrigin,
-      },
-      "vite",
-    );
-    await ready(vite, `${webOrigin}/api/v1/accommodations`);
+    await startFrontend();
     const fixtures = await verifyContract({
       apiOrigin,
       webOrigin,
@@ -680,23 +718,10 @@ try {
       await verifyAuth({ webOrigin, fixtures, seedLoginCode });
     }
     if (hold) {
-      console.log(
-        `Browser: ${webOrigin}/   Swagger: ${apiOrigin}/swagger-ui.html`,
-      );
-      console.log(
-        "Press Enter when finished; only this run's resources will be removed.",
-      );
-      const input = createInterface({
-        input: process.stdin,
-        output: process.stdout,
-      });
-      try {
-        await input.question("");
+      await holdForBrowser(() => {
         fixtures.inspectBrowserBooking?.();
         fixtures.inspectBrowserManagement?.();
-      } finally {
-        input.close();
-      }
+      });
     }
   }
   passed = true;

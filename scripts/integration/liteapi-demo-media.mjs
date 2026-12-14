@@ -51,6 +51,7 @@ export async function seedGeneratedDemoMedia({
   local,
   startBackend,
   stopBackend,
+  previewRoot,
 }) {
   check(
     apiOrigin === "http://127.0.0.1:18099" && realpathSync(local) === local,
@@ -93,7 +94,16 @@ export async function seedGeneratedDemoMedia({
     rooms.length === backup.proof.rooms && new Set(rooms).size === rooms.length,
     "unexpected room mappings",
   );
-  const pack = mkdtempSync(join(local, "liteapi-generated-media-"));
+  if (previewRoot) {
+    check(
+      /^integration-[A-Za-z0-9]{6}$/.test(basename(previewRoot)) &&
+        realpathSync(previewRoot) === previewRoot &&
+        join(local, basename(previewRoot)) === previewRoot,
+      "preview requires runner-owned scratch",
+    );
+  }
+  const pack =
+    previewRoot ?? mkdtempSync(join(local, "liteapi-generated-media-"));
   const mediaRoot = join(pack, "media");
   mkdirSync(mediaRoot, { mode: 0o700 });
   await startBackend(mediaRoot, true);
@@ -176,7 +186,7 @@ export async function seedGeneratedDemoMedia({
       "AI 생성 객실 예시 — 실제 객실 사진 아님",
     ]),
   ];
-  const registered = new Set();
+  const registered = new Map();
   for (const [path, kind, owner, bytes, name, altText] of targets) {
     const before = await (await req(path)).json();
     check(
@@ -220,7 +230,7 @@ export async function seedGeneratedDemoMedia({
     );
     const mediaId = id(record.image?.mediaId);
     check(!registered.has(mediaId), "owners must have distinct media IDs");
-    registered.add(mediaId);
+    registered.set(mediaId, { path, altText });
     const detail = await (await req(path)).json();
     check(
       detail.images?.length === 1 &&
@@ -242,6 +252,30 @@ export async function seedGeneratedDemoMedia({
     protect() === protectedBefore,
     "catalog, price, stock or reservations changed",
   );
+  if (previewRoot) {
+    check(
+      sql("SELECT COUNT(*) FROM accommodations") === "1" &&
+        Number(sql("SELECT COUNT(*) FROM rooms")) === rooms.length &&
+        sql("SELECT COUNT(*) FROM reservations") === "0",
+      "unexpected preview catalog scope",
+    );
+    for (const { path } of registered.values()) {
+      const active = await (
+        await req(path + "/status", {
+          method: "PATCH",
+          authenticated: true,
+          data: { status: "ACTIVE" },
+        })
+      ).json();
+      check(active.status === "ACTIVE", "temporary activation failed");
+    }
+    const logout = await req("/api/v1/auth/logout", {
+      method: "POST",
+      authenticated: true,
+      expected: 204,
+    });
+    await logout.body?.cancel();
+  }
   token = undefined;
   await stopBackend();
   check(
@@ -267,6 +301,9 @@ export async function seedGeneratedDemoMedia({
       readdirSync(mediaRoot).length === inventory.length,
     "managed storage inventory differs",
   );
+  if (previewRoot) {
+    return { mediaRoot, stayId, rooms, registered };
+  }
   const database = dumpIsolatedDemo(compose);
   const inventoryJson = JSON.stringify(inventory, null, 2) + "\n";
   const save = (name, data) =>
@@ -306,4 +343,74 @@ export async function seedGeneratedDemoMedia({
       pairedBackup: ".local/" + basename(pack),
     }),
   );
+}
+
+export async function verifyDemoMediaPreview({
+  webOrigin,
+  stayId,
+  rooms,
+  registered,
+  request = fetch,
+}) {
+  check(
+    webOrigin === "http://127.0.0.1:15199",
+    "loopback Vite preview required",
+  );
+  async function get(path) {
+    const response = await request(webOrigin + path, {
+      redirect: "error",
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) await response.body?.cancel();
+    check(response.ok, "preview proxy read failed");
+    return response;
+  }
+  const page = await get("/");
+  check(
+    page.headers.get("content-type")?.startsWith("text/html"),
+    "preview page missing",
+  );
+  await page.body?.cancel();
+  const catalog = await (
+    await get("/api/v1/accommodations?status=ACTIVE")
+  ).json();
+  check(
+    catalog.totalElements === 1 &&
+      catalog.content?.[0]?.accommodationId === stayId &&
+      registered.get(catalog.content[0].representativeImage?.mediaId)?.path ===
+        `/api/v1/accommodations/${stayId}`,
+    "active accommodation or representative image not found",
+  );
+  const roomCatalog = await (
+    await get(`/api/v1/accommodations/${stayId}/rooms?status=ACTIVE&size=20`)
+  ).json();
+  check(
+    roomCatalog.totalElements === rooms.length &&
+      rooms.every((id) => {
+        const room = roomCatalog.content?.find((row) => row.roomId === id);
+        return (
+          registered.get(room?.representativeImage?.mediaId)?.path ===
+          `/api/v1/rooms/${id}`
+        );
+      }),
+    "active room or representative image not found",
+  );
+  for (const [id, { path, altText }] of registered) {
+    const detail = await (await get(path)).json();
+    const image = detail.representativeImage;
+    const url = `/api/v1/media/${id}/content`;
+    check(
+      detail.status === "ACTIVE" &&
+        image?.mediaId === id &&
+        image.url === url &&
+        image.altText === altText,
+      "preview details differ from registered demo metadata",
+    );
+    const png = await get(url);
+    check(
+      png.headers.get("content-type") === "image/png" &&
+        (await png.arrayBuffer()).byteLength === image.byteSize,
+      "preview image could not be read through Vite",
+    );
+  }
 }
