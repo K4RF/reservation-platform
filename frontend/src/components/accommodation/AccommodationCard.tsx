@@ -34,6 +34,7 @@ export function AccommodationCard({
         image={accommodation.representativeImage}
         priority={priority}
         label="숙소 사진"
+        demoFallback="accommodation"
       />
       <div className="catalog-card-content">
         <p className="catalog-location">{accommodation.shortLocation}</p>

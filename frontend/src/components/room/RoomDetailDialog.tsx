@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { getRoom, type RoomResponse } from '../../api/room'
+import { formatCatalogPrice, hasKrwCatalogPrices } from '../../utils/money'
 import type { RoomMetadata } from '../../api/roomMetadata'
 import { ApiError } from '../../api/errors'
 import { useDetailQuery } from '../../pages/useDetailQuery'
@@ -36,8 +37,8 @@ function RoomDetailMetadata({ id, metadata }: { id: string; metadata: RoomMetada
   if (!hasDescription && details.length === 0) return null
 
   return (
-    <section className="room-detail-metadata" aria-labelledby={id}>
-      <h4 id={id}>객실 소개</h4>
+    <section className="room-detail-section room-detail-metadata" aria-labelledby={id}>
+      <h3 id={id}>객실 소개</h3>
       {hasDescription && <p className="room-detail-description">{description}</p>}
       {details.length > 0 && (
         <dl className="room-detail-features">
@@ -108,11 +109,11 @@ export function RoomDetailDialog({
       ref={dialog}
       aria-modal="true"
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-notice`}
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return
-        const controls =
-          event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+        const controls = [
+          ...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'),
+        ].filter((control) => control.tabIndex >= 0 && !control.closest('[hidden]'))
         const first = controls[0]
         const last = controls[controls.length - 1]
         const target = event.shiftKey ? last : first
@@ -129,95 +130,107 @@ export function RoomDetailDialog({
         onClose()
       }}
     >
-      <div className="room-detail-header">
-        <h2 id={`${id}-title`}>객실 상세</h2>
-        <button type="button" ref={closeButton} onClick={() => onClose()}>
-          객실 상세 닫기
+      <header className="room-detail-header">
+        <div>
+          <p className="room-detail-eyebrow">객실 상세</p>
+          <h2 id={`${id}-title`}>{room?.name ?? snapshot.name}</h2>
+        </div>
+        <button
+          type="button"
+          className="room-detail-close"
+          ref={closeButton}
+          aria-label="객실 상세 닫기"
+          onClick={() => onClose()}
+        >
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M6 6l12 12M18 6L6 18"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
         </button>
-      </div>
-      <p id={`${id}-notice`}>객실 정보 조회는 예약 가능 여부 확인이나 예약 확정이 아닙니다.</p>
-      {state.status === 'loading' && <LoadingState message="객실 상세를 불러오고 있습니다." />}
-      {state.status === 'error' && (
-        <ErrorState
-          message={
-            state.notFound
-              ? '객실을 찾을 수 없습니다. 목록을 다시 확인하세요.'
-              : '객실 상세를 확인하지 못했습니다. 다시 시도하세요.'
-          }
-          onRetry={retry}
-        />
-      )}
-      {room && (
-        <>
-          <div className="room-detail-media">
-            <CatalogGallery images={room.images} label="객실 사진" inline />
-          </div>
-          <h3 className="room-detail-name">{room.name}</h3>
-          <dl className="room-detail-facts">
-            <div>
-              <dt>객실 ID</dt>
-              <dd>{room.roomId}</dd>
+      </header>
+      <div className="room-detail-body">
+        {state.status === 'loading' && <LoadingState message="객실 상세를 불러오고 있습니다." />}
+        {state.status === 'error' && (
+          <ErrorState
+            message={
+              state.notFound
+                ? '객실을 찾을 수 없습니다. 목록을 다시 확인하세요.'
+                : '객실 상세를 확인하지 못했습니다. 다시 시도하세요.'
+            }
+            onRetry={retry}
+          />
+        )}
+        {room && (
+          <>
+            <div className="room-detail-media">
+              <CatalogGallery images={room.images} label="객실 사진" inline demoFallback="room" />
             </div>
-            <div>
-              <dt>숙소 ID</dt>
-              <dd>{room.accommodationId}</dd>
+            <div className="room-detail-summary">
+              <dl className="room-detail-facts">
+                <div>
+                  <dt>수용 인원</dt>
+                  <dd>최대 {room.capacity}명</dd>
+                </div>
+                <div>
+                  <dt>기본 1박 가격</dt>
+                  <dd className="room-detail-price">{formatCatalogPrice(room.nightlyPrice)}</dd>
+                </div>
+              </dl>
+              {room.status === 'INACTIVE' && <p className="catalog-status">운영 중지</p>}
+              <p className="room-detail-note">
+                날짜에 따라 요금이 달라질 수 있어요.
+                {!hasKrwCatalogPrices() && ' 통화는 제공되지 않았어요.'}
+              </p>
             </div>
-            <div>
-              <dt>총 수용 인원</dt>
-              <dd>최대 {room.capacity}명</dd>
-            </div>
-            <div>
-              <dt>운영 상태</dt>
-              <dd>{room.status === 'ACTIVE' ? '운영 중' : '운영 중지'}</dd>
-            </div>
-            <div>
-              <dt>기본 1박 가격</dt>
-              <dd>{room.nightlyPrice.toLocaleString('ko-KR', { maximumFractionDigits: 20 })}</dd>
-            </div>
-          </dl>
-          <p>
-            기본 가격은 날짜별 적용 가격·투숙 총액·예약 금액 스냅샷이 아닙니다. API에 통화 정보는
-            없습니다.
-          </p>
-          {room.metadata && <RoomDetailMetadata id={`${id}-metadata`} metadata={room.metadata} />}
-          <h4>객실 편의시설</h4>
-          {room.amenities.length ? (
-            <ul className="catalog-amenities" aria-label="상세 객실 편의시설">
-              {room.amenities.map((item) => (
-                <li key={item}>{item === 'WIFI' ? '와이파이' : '에어컨'}</li>
-              ))}
-            </ul>
-          ) : (
-            <p>등록된 편의시설이 없습니다.</p>
-          )}
-          {context.request && (
-            <p>
-              {context.request.checkInDate} ~ {context.request.checkOutDate} ·{' '}
-              {context.request.guestCount}명 기준으로 조회한 가용 객실입니다. 조회 이후 재고·가격은
-              달라질 수 있으며 최종 판단은 Backend가 합니다.
-            </p>
-          )}
-          {context.onSelect && context.request ? (
-            <>
-              {!canSelect && (
-                <p role="status">
-                  객실 정보 또는 수용 조건이 변경되었습니다. 닫고 가용성을 다시 조회하세요.
+            {room.metadata && <RoomDetailMetadata id={`${id}-metadata`} metadata={room.metadata} />}
+            {room.amenities.length > 0 && (
+              <section className="room-detail-section" aria-labelledby={`${id}-amenities`}>
+                <h3 id={`${id}-amenities`}>편의시설</h3>
+                <ul className="catalog-amenities" aria-label="상세 객실 편의시설">
+                  {room.amenities.map((item) => (
+                    <li key={item}>{item === 'WIFI' ? '와이파이' : '에어컨'}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {context.onSelect && context.request ? (
+              <footer className="room-detail-footer">
+                <div>
+                  <p className="room-detail-stay">
+                    {context.request.checkInDate} ~ {context.request.checkOutDate} ·{' '}
+                    {context.request.guestCount}명
+                  </p>
+                  {canSelect ? (
+                    <p className="room-detail-note">객실을 선택해도 예약이 확정되지는 않아요.</p>
+                  ) : (
+                    <p className="room-detail-note" role="status">
+                      객실 또는 수용 조건이 바뀌었어요. 닫고 가용성을 다시 조회하세요.
+                    </p>
+                  )}
+                </div>
+                <button
+                  className="primary-action"
+                  type="button"
+                  disabled={!canSelect}
+                  onClick={() => onClose(room)}
+                >
+                  이 객실 선택
+                </button>
+              </footer>
+            ) : (
+              room.status === 'ACTIVE' && (
+                <p className="room-detail-note">
+                  객실을 선택하려면 날짜와 인원으로 가용 객실을 먼저 조회해 주세요.
                 </p>
-              )}
-              <button
-                className="primary-action"
-                type="button"
-                disabled={!canSelect}
-                onClick={() => onClose(room)}
-              >
-                이 객실 선택
-              </button>
-            </>
-          ) : (
-            <p>객실 선택은 날짜와 인원을 입력하고 가용 객실을 조회한 후 진행하세요.</p>
-          )}
-        </>
-      )}
+              )
+            )}
+          </>
+        )}
+      </div>
     </dialog>
   )
 }

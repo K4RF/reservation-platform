@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StayDateFields } from './StayDateFields'
 import type { StayDates } from './stayDateRange'
 import { committedDates, openDates } from '../../test/searchLayers'
@@ -19,11 +19,13 @@ function Harness({
   onChange = vi.fn(),
   onSubmit = vi.fn(),
   required = true,
+  timeZone,
 }: {
   start?: StayDates
   onChange?: (field: string, value: string) => void
   onSubmit?: () => void
   required?: boolean
+  timeZone?: string
 }) {
   const [draft, setDraft] = useState(start)
   return (
@@ -38,6 +40,7 @@ function Harness({
         prefix="test"
         draft={draft}
         required={required}
+        timeZone={timeZone}
         onChange={(field, value) => {
           onChange(field, value)
           setDraft((current) => ({ ...current, [field]: value }))
@@ -48,6 +51,13 @@ function Harness({
 }
 
 describe('staged stay range dialog and keyboard calendar', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 14, 12))
+  })
+
+  afterEach(() => vi.useRealTimers())
+
   it('preserves the focused second month and its one tab stop when resizing to one column', () => {
     const media = Object.assign(new EventTarget(), { matches: true })
     vi.stubGlobal(
@@ -121,6 +131,7 @@ describe('staged stay range dialog and keyboard calendar', () => {
     render(<Harness />)
     openDates()
     fireEvent.click(date('2030-01-02'))
+    expect(date('2030-01-02').getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(date('2030-01-02'))
     expect(within(panel()).getByRole('status').textContent).toContain('체크인보다 늦어야')
     fireEvent.click(date('2030-01-01'))
@@ -175,19 +186,58 @@ describe('staged stay range dialog and keyboard calendar', () => {
       'true',
     )
   })
-  it('handles year limits and invalid apply without inventing past-date restrictions', () => {
+  it('handles year limits and keeps apply disabled without a valid stay', () => {
     render(<Harness start={{ checkInDate: '', checkOutDate: '' }} />)
     openDates()
     expect(screen.getByRole('button', { name: '날짜 적용' })).toHaveProperty('disabled', true)
     fireEvent.change(screen.getByLabelText('달력 표시 월'), { target: { value: '0001-01' } })
     expect(screen.getByRole('button', { name: '이전 달' })).toHaveProperty('disabled', true)
     fireEvent.click(date('0001-01-01'))
-    expect(screen.getByRole('button', { name: '날짜 적용' })).toHaveProperty('disabled', false)
+    expect(screen.getByRole('button', { name: '날짜 적용' })).toHaveProperty('disabled', true)
     fireEvent.click(screen.getByRole('button', { name: '체크인 선택' }))
     fireEvent.change(screen.getByLabelText('달력 표시 월'), { target: { value: '9999-12' } })
     expect(screen.getByRole('button', { name: '다음 달' })).toHaveProperty('disabled', true)
     fireEvent.click(date('9999-12-31'))
     expect(screen.getByRole('button', { name: '날짜 적용' })).toHaveProperty('disabled', true)
+  })
+  it('announces past days as unselectable and still lets keyboard users reach and choose today', () => {
+    render(<Harness start={{ checkInDate: '2026-11-01', checkOutDate: '2026-11-03' }} />)
+    openDates()
+    const today = date('2026-12-14')
+    const yesterday = date('2026-12-13')
+    expect(today.getAttribute('aria-current')).toBe('date')
+    expect(today.tabIndex).toBe(0)
+    today.focus()
+    expect(document.activeElement).toBe(today)
+    fireEvent.keyDown(today, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(yesterday)
+    expect(yesterday.getAttribute('aria-label')).toContain('선택 불가')
+    expect(yesterday.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(yesterday)
+    expect(screen.getByRole('button', { name: '날짜 적용' })).toHaveProperty('disabled', true)
+    expect(committed().checkInDate).toBe('2026-11-01')
+    fireEvent.click(today)
+    expect(today.getAttribute('aria-disabled')).toBe('true') // Now selecting checkout.
+    expect(date('2026-12-15').hasAttribute('aria-disabled')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '날짜 적용' }))
+    expect(committed()).toEqual({ checkInDate: '2026-12-14', checkOutDate: '2026-12-15' })
+  })
+  it('uses the accommodation date across midnight and rejects past direct input', () => {
+    vi.setSystemTime(new Date('2026-12-14T15:15:00Z'))
+    render(<Harness timeZone="Asia/Seoul" start={{ checkInDate: '', checkOutDate: '' }} />)
+    openDates()
+    expect(date('2026-12-14').getAttribute('aria-disabled')).toBe('true')
+    expect(date('2026-12-15').getAttribute('aria-current')).toBe('date')
+    direct()
+    const checkIn = screen.getByLabelText('숙박 체크인')
+    const checkOut = screen.getByLabelText('숙박 체크아웃')
+    expect(checkIn.getAttribute('min')).toBe('2026-12-15')
+    fireEvent.change(checkIn, { target: { value: '2026-12-14' } })
+    expect(screen.getByRole('alert').textContent).toContain('오늘 이전')
+    expect(screen.getByRole('button', { name: '날짜 적용' })).toHaveProperty('disabled', true)
+    fireEvent.change(checkIn, { target: { value: '2026-12-15' } })
+    expect(checkOut.getAttribute('min')).toBe('2026-12-16')
+    expect(committed()).toEqual({ checkInDate: '', checkOutDate: '' })
   })
   it('does not invalidate a query when applying unchanged dates and explicitly supports optional clearing', () => {
     const onChange = vi.fn()

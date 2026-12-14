@@ -40,7 +40,11 @@ export function HomeCatalog() {
             to={explorationDetailPath(row.accommodationId, '')}
             aria-labelledby={`home-stay-${row.accommodationId}`}
           >
-            <CatalogImage image={row.representativeImage} label="숙소 사진" />
+            <CatalogImage
+              image={row.representativeImage}
+              label="숙소 사진"
+              demoFallback="accommodation"
+            />
             <div className="home-explore-caption">
               <div>
                 <h3 id={`home-stay-${row.accommodationId}`}>{row.name}</h3>

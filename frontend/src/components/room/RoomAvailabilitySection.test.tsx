@@ -40,8 +40,20 @@ describe('availability and selection lifecycle with real API client', () => {
     render(<RoomAvailabilitySection accommodationId={7} />)
     dates()
     submit()
-    fireEvent.click(await screen.findByRole('button', { name: '스탠다드 선택' }))
+    const select = await screen.findByRole('button', { name: '스탠다드 선택' })
+    const card = screen.getByRole('article')
+    expect(card.contains(select)).toBe(true)
+    expect(within(card).getByText('약 123,456')).toBeTruthy()
+    expect(within(card).getByRole('button', { name: '스탠다드 상세 보기' })).toBeTruthy()
+    expect(select.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(select.getAttribute('aria-pressed')).toBe('false')
+    expect(mock).toHaveBeenCalledOnce()
+    select.focus()
+    fireEvent.click(select)
+    expect(document.activeElement).toBe(select)
+    expect(select.getAttribute('aria-pressed')).toBe('true')
     await screen.findByText('총 예상 금액: 246,913.56')
+    expect(screen.getByRole('article')).toBe(card)
     expect(screen.queryByRole('form', { name: '대표 투숙객 정보' })).toBeNull()
     const before = mock.mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: '선택 객실로 계속하기' }))
@@ -284,8 +296,8 @@ describe('availability and selection lifecycle with real API client', () => {
     expect(
       screen
         .getByRole('button', { name: '스탠다드 선택' })
-        .closest('li')
-        ?.classList.contains('availability-room-selected'),
+        .closest('article')
+        ?.classList.contains('catalog-room-card-selected'),
     ).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '객실 선택 해제' }))
     expect(screen.queryByRole('status', { name: '선택한 객실' })).toBeNull()

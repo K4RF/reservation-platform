@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { isCalendarDate } from '../../utils/calendarDate'
+import { calendarToday, isCalendarDate } from '../../utils/calendarDate'
 import { validateAvailability } from '../../api/availabilityValidation'
 import { useWideSearchLayer } from './useWideSearchLayer'
 import {
@@ -20,6 +20,7 @@ export function StayDateCalendar({
   onCancel,
   labelPrefix = '숙박',
   required = true,
+  timeZone,
 }: {
   id: string
   initial: StayDates
@@ -27,10 +28,13 @@ export function StayDateCalendar({
   onCancel: () => void
   labelPrefix?: string
   required?: boolean
+  timeZone?: string
 }) {
-  const seed = isCalendarDate(initial.checkInDate)
-    ? initial.checkInDate
-    : new Date().toISOString().slice(0, 10)
+  const today = calendarToday(timeZone)
+  const seed =
+    isCalendarDate(initial.checkInDate) && initial.checkInDate >= today
+      ? initial.checkInDate
+      : today
   const [dates, setDates] = useState(initial)
   const [field, setField] = useState<StayDateField>('checkInDate')
   const [calendarMonth, setMonth] = useState(seed.slice(0, 7))
@@ -50,10 +54,17 @@ export function StayDateCalendar({
   }, [focusDate, month])
   const nights = stayNights(dates)
   // This component validates dates only. Real guest count is still validated by the parent on submit.
+  const pastCheckIn = isCalendarDate(dates.checkInDate) && dates.checkInDate < today
   const error =
     !required && !dates.checkInDate && !dates.checkOutDate
       ? null
-      : validateAvailability({ ...dates, guestCount: 1 })
+      : pastCheckIn
+        ? '오늘 이전에는 체크인할 수 없습니다.'
+        : validateAvailability({ ...dates, guestCount: 1 })
+  const validCheckIn = isCalendarDate(dates.checkInDate) && !pastCheckIn
+  const earliestCheckout = validCheckIn
+    ? (addStayDays(dates.checkInDate, 1) ?? '9999-12-31')
+    : today
   const secondMonth = wide ? shiftStayMonth(month, 1) : null
   const months = secondMonth ? [month, secondMonth] : [month]
   function focus(value: string) {
@@ -62,17 +73,24 @@ export function StayDateCalendar({
     setFocusDate(value)
     setMonth(value.slice(0, 7))
   }
+  function unavailableReason(date: string) {
+    if (date < today) return '오늘 이전 날짜는 예약할 수 없습니다.'
+    if (field === 'checkOutDate' && (!validCheckIn || date <= dates.checkInDate))
+      return '체크아웃은 체크인보다 늦어야 합니다. 다른 날짜를 고르거나 체크인 선택으로 돌아가세요.'
+    return null
+  }
   function choose(date: string) {
     setFocusDate(date)
+    const reason = unavailableReason(date)
+    if (reason) {
+      setNotice(reason)
+      return
+    }
     if (field === 'checkInDate') {
       const next = changeStayCheckIn(dates, date)
       setDates(next.dates)
       setField('checkOutDate')
       setNotice(`${next.notice} 체크아웃을 선택하세요.`)
-    } else if (!isCalendarDate(dates.checkInDate) || date <= dates.checkInDate) {
-      setNotice(
-        '체크아웃은 체크인보다 늦어야 합니다. 다른 날짜를 고르거나 체크인 선택으로 돌아가세요.',
-      )
     } else {
       setDates({ ...dates, checkOutDate: date })
       setNotice('숙박 범위를 확인한 뒤 날짜 적용을 누르세요.')
@@ -138,7 +156,7 @@ export function StayDateCalendar({
           type="button"
           aria-pressed={field === 'checkOutDate'}
           aria-label="체크아웃 선택"
-          disabled={!isCalendarDate(dates.checkInDate)}
+          disabled={!validCheckIn}
           onClick={() => setField('checkOutDate')}
         >
           <span className="compact-search-caption">체크아웃</span>
@@ -147,6 +165,9 @@ export function StayDateCalendar({
       </div>
       <p role="status" aria-live="polite">
         {notice}
+      </p>
+      <p className="stay-date-help" id={`${id}-availability`}>
+        <s>취소선</s>은 선택할 수 없는 날짜입니다. 객실 재고는 선택한 기간으로 확인합니다.
       </p>
       <div className="stay-calendar-month">
         <button
@@ -195,7 +216,7 @@ export function StayDateCalendar({
                 role="grid"
                 aria-multiselectable="true"
                 aria-label={`${displayMonth} 숙박 날짜`}
-                aria-describedby={`${id}-keys`}
+                aria-describedby={`${id}-availability ${id}-keys`}
                 className="stay-calendar-grid"
               >
                 <thead>
@@ -211,6 +232,7 @@ export function StayDateCalendar({
                   {monthDays(displayMonth).map((week, i) => (
                     <tr key={i}>
                       {week.map((date, j) => {
+                        const unavailable = date !== null && unavailableReason(date) !== null
                         const boundary =
                           date === dates.checkInDate
                             ? '체크인'
@@ -219,6 +241,7 @@ export function StayDateCalendar({
                               : ''
                         const selected =
                           date !== null &&
+                          !pastCheckIn &&
                           nights !== null &&
                           date >= dates.checkInDate &&
                           date <= dates.checkOutDate
@@ -227,13 +250,15 @@ export function StayDateCalendar({
                             key={j}
                             role="gridcell"
                             aria-selected={date === null ? undefined : Boolean(selected)}
-                            className={boundary ? 'stay-date-boundary' : undefined}
+                            className={boundary && selected ? 'stay-date-boundary' : undefined}
                           >
                             {date && (
                               <button
                                 type="button"
                                 data-date={date}
-                                aria-label={`${date}${boundary ? ` ${boundary}` : ''}`}
+                                aria-label={`${date}${boundary && selected ? ` ${boundary}` : ''}${unavailable ? ' · 선택 불가' : ''}`}
+                                aria-current={date === today ? 'date' : undefined}
+                                aria-disabled={unavailable || undefined}
                                 tabIndex={date === focusDate ? 0 : -1}
                                 onFocus={() => setFocusDate(date)}
                                 onKeyDown={(event) => key(event, date)}
@@ -264,7 +289,7 @@ export function StayDateCalendar({
               <input
                 id={`${id}-${name}`}
                 type="date"
-                min="0001-01-01"
+                min={name === 'checkInDate' ? today : earliestCheckout}
                 max="9999-12-31"
                 value={dates[name]}
                 aria-describedby={`${id}-summary`}
@@ -275,6 +300,7 @@ export function StayDateCalendar({
                     const next = changeStayCheckIn(dates, value)
                     setDates(next.dates)
                     setNotice(next.notice)
+                    if (!isCalendarDate(value) || value < today) setField('checkInDate')
                   } else {
                     setDates({ ...dates, checkOutDate: value })
                     setNotice('')
@@ -312,6 +338,7 @@ export function StayDateCalendar({
             aria-label="날짜 지우기"
             onClick={() => {
               setDates({ checkInDate: '', checkOutDate: '' })
+              setField('checkInDate')
               setNotice('날짜 없이 숙소를 둘러볼 수 있습니다.')
               setDirectTouched(false)
             }}

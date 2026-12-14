@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { mediaContentUrl, photoLicenses, type MediaResponse } from '../../api/media'
+import { demoCatalogPhotos, type DemoCatalogPhotoKind } from '../../utils/demoCatalogPhotos'
 
 export function CatalogImage({
   image,
@@ -7,12 +8,14 @@ export function CatalogImage({
   className = '',
   label = '사진',
   creditLinks = false,
+  demoFallback,
 }: {
   image: MediaResponse | null
   priority?: boolean
   className?: string
   label?: string
   creditLinks?: boolean
+  demoFallback?: DemoCatalogPhotoKind
 }) {
   return image ? (
     <Image
@@ -22,9 +25,52 @@ export function CatalogImage({
       className={className}
       creditLinks={creditLinks}
     />
+  ) : demoFallback && import.meta.env.DEV && import.meta.env.VITE_DEMO_CATALOG_PHOTOS === 'true' ? (
+    <DemoPhoto
+      key={demoFallback}
+      kind={demoFallback}
+      className={className}
+      label={label}
+      priority={priority}
+    />
   ) : (
+    <EmptyPhoto label={label} className={className} />
+  )
+}
+
+function EmptyPhoto({ label, className }: { label: string; className: string }) {
+  return (
     <div className={`catalog-image catalog-image-empty ${className}`}>
       <span>{label} 미제공</span>
+    </div>
+  )
+}
+
+function DemoPhoto({
+  kind,
+  className,
+  label,
+  priority,
+}: {
+  kind: DemoCatalogPhotoKind
+  className: string
+  label: string
+  priority: boolean
+}) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <EmptyPhoto label={label} className={className} />
+  return (
+    <div className={`catalog-image catalog-image-demo ${className}`}>
+      <img
+        src={demoCatalogPhotos[kind]}
+        alt={`AI 생성 ${kind === 'room' ? '객실' : '숙소'} 예시 — 실제 사진 아님`}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        onError={() => setFailed(true)}
+      />
+      <span className="catalog-image-demo-label" aria-hidden="true">
+        데모 이미지
+      </span>
     </div>
   )
 }

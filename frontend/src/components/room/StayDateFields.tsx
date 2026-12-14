@@ -9,12 +9,14 @@ export function StayDateFields({
   draft,
   onChange,
   required = true,
+  timeZone,
 }: {
   prefix: string
   labelPrefix?: string
   draft: StayDates
   onChange: (field: StayDateField, value: string) => void
   required?: boolean
+  timeZone?: string
 }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -60,6 +62,7 @@ export function StayDateFields({
             initial={draft}
             labelPrefix={labelPrefix}
             required={required}
+            timeZone={timeZone}
             onCancel={close}
             onApply={(dates) => {
               for (const field of ['checkInDate', 'checkOutDate'] as const)

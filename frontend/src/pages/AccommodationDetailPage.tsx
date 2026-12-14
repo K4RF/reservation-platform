@@ -73,7 +73,11 @@ function AccommodationDetail({ id }: { id: number }) {
           {!bookingStage && (
             <>
               <AccommodationTitle accommodation={state.data} />
-              <CatalogGallery images={state.data.images} label="숙소 사진" />
+              <CatalogGallery
+                images={state.data.images}
+                label="숙소 사진"
+                demoFallback="accommodation"
+              />
             </>
           )}
           <RoomAvailabilitySection
@@ -91,6 +95,7 @@ function AccommodationDetail({ id }: { id: number }) {
             }
             accommodationId={id}
             accommodationName={state.data.name}
+            accommodationTimeZone={state.data.timeZone}
             accommodationImage={state.data.representativeImage}
             onBookingStageChange={setBookingStage}
             introduction={<AccommodationInfo accommodation={state.data} />}

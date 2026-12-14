@@ -18,7 +18,7 @@ describe('RoomList', () => {
     view.rerender(<RoomList rooms={[room]} />)
     expect(screen.queryByText('객실 사진 미제공')).toBeNull()
     expect(screen.queryByRole('button', { name: '스탠다드 상세 보기' })).toBeNull()
-    expect(screen.getByText('기본 1박 가격: 123,456.78')).toBeTruthy()
+    expect(screen.getByText('기본 1박 가격: 약 123,456')).toBeTruthy()
   })
   it('displays capacity, base nightly price and only supported amenities without claiming availability/currency', () => {
     render(
@@ -28,7 +28,7 @@ describe('RoomList', () => {
     )
     expect(screen.getByRole('heading', { name: '스탠다드' })).toBeTruthy()
     expect(screen.getAllByText('최대 2명')).toHaveLength(2)
-    expect(screen.getAllByText('기본 1박 가격: 123,456.78')).toHaveLength(2)
+    expect(screen.getAllByText('기본 1박 가격: 약 123,456')).toHaveLength(2)
     expect(screen.getAllByText('와이파이')).toHaveLength(2)
     expect(screen.getByText('운영 중지')).toBeTruthy()
     expect(screen.queryByRole('img')).toBeNull()
