@@ -8,6 +8,7 @@ import {
   type ExplorationPosition,
 } from '../../app/explorationPosition'
 import { RoomDetailDialog } from './RoomDetailDialog'
+import { ActionIcon } from '../ui/ActionIcon'
 
 export interface RoomDetailContext {
   scope: string
@@ -67,6 +68,7 @@ export function RoomDetailTrigger({
         id={id}
         ref={trigger}
         type="button"
+        className="quiet-action"
         aria-label={`${room.name} 상세 보기`}
         aria-haspopup="dialog"
         onClick={() => {
@@ -88,6 +90,7 @@ export function RoomDetailTrigger({
         }}
       >
         상세 보기
+        <ActionIcon name="chevron" />
       </button>
       {open && <RoomDetailDialog room={room} context={context} id={id} onClose={close} />}
     </>

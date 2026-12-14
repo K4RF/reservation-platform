@@ -4,6 +4,7 @@ import {
   type DestinationComboboxOptions,
 } from '../accommodation/DestinationCombobox'
 import { GuestCountPicker } from './GuestCountPicker'
+import { ActionIcon } from '../ui/ActionIcon'
 import type { StayDates, StayDateField } from './stayDateRange'
 
 /** Controls only, never a nested form or an availability/mutation state owner. */
@@ -49,6 +50,7 @@ export function CompactSearchBar({
         onChange={onGuestChange}
       />
       <button type="submit" className="compact-search-submit">
+        <ActionIcon name="search" />
         {actionLabel}
       </button>
       {error && <p role="alert">{error}</p>}

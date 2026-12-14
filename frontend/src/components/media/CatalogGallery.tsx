@@ -3,6 +3,7 @@ import type { MediaResponse } from '../../api/media'
 import { CatalogImage } from './CatalogImage'
 import { SearchLayer } from '../room/SearchLayer'
 import type { DemoCatalogPhotoKind } from '../../utils/demoCatalogPhotos'
+import { ActionIcon } from '../ui/ActionIcon'
 
 export function CatalogGallery({
   images,
@@ -87,6 +88,7 @@ function Gallery({
           setOpen(true)
         }}
       >
+        <ActionIcon name="photos" />
         {label} {images.length}장 보기
       </button>
       {open && (

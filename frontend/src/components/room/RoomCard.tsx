@@ -1,6 +1,7 @@
 import type { RoomResponse } from '../../api/room'
 import { RoomDetailTrigger, type RoomDetailContext } from './RoomDetailTrigger'
 import { CatalogImage } from '../media/CatalogImage'
+import { ActionIcon } from '../ui/ActionIcon'
 import { formatCatalogPrice } from '../../utils/money'
 
 export function RoomCard({
@@ -55,6 +56,7 @@ export function RoomCard({
                   onClick={selection.onSelect}
                 >
                   {selection.selected ? '선택됨' : '선택'}
+                  <ActionIcon name={selection.selected ? 'check' : 'chevron'} />
                 </button>
               )}
             </div>

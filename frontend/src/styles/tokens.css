@@ -75,9 +75,13 @@
   --inset-badge: 0.4rem;
   --radius-sm: 0.35rem;
   --radius-control: 0.35rem;
+  --radius-action: 0.75rem;
+  --radius-pill: 999px;
   --radius-card: 0.75rem;
   --radius-hero: 1rem;
   --shadow-none: none;
+  --shadow-action: 0 2px 4px #11263b20;
+  --shadow-action-hover: 0 4px 10px #11263b29;
   --shadow-raised: 0 12px 35px #253b5912;
   --focus-ring-width: 3px;
   --focus-ring-offset: 3px;

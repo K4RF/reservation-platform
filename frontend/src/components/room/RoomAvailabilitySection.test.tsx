@@ -45,6 +45,7 @@ describe('availability and selection lifecycle with real API client', () => {
     expect(card.contains(select)).toBe(true)
     expect(within(card).getByText('약 123,456')).toBeTruthy()
     expect(within(card).getByRole('button', { name: '스탠다드 상세 보기' })).toBeTruthy()
+    expect(select.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(select.getAttribute('aria-pressed')).toBe('false')
     expect(mock).toHaveBeenCalledOnce()
     select.focus()
