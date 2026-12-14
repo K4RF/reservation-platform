@@ -9,11 +9,8 @@ import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 import { RoomCard } from './RoomCard'
 import { BookingFlow } from '../booking/BookingFlow'
-import {
-  BookingSummary,
-  BookingPriceSession,
-  type BookingPriceQuery,
-} from '../booking/BookingSummary'
+import { BookingSummary } from '../booking/BookingSummary'
+import { useBookingPrice } from '../booking/useBookingPrice'
 import type { MediaResponse } from '../../api/media'
 import { RoomExplorationLayout } from './RoomExplorationLayout'
 import type { BookingContext } from '../../app/bookingContext'
@@ -158,6 +155,8 @@ function AvailabilityResults({
     state.status === 'success'
       ? state.data.content.find((room) => room.roomId === selectedId)
       : undefined
+  // Start the read only on selection without remounting the results or losing button focus.
+  const price = useBookingPrice(selected?.roomId, request)
   const bookingActive = bookingStarted && !!selected && !onLoginRequired
   useEffect(() => {
     onBookingStageChange?.(bookingActive)
@@ -197,10 +196,7 @@ function AvailabilityResults({
           ) : (
             <ul className="accommodation-list" aria-label="예약 가능한 객실 목록">
               {state.data.content.map((room) => (
-                <li
-                  className={`availability-room-item${selected?.roomId === room.roomId ? ' availability-room-selected' : ''}`}
-                  key={room.roomId}
-                >
+                <li key={room.roomId}>
                   <RoomCard
                     room={room}
                     detail={{
@@ -209,26 +205,11 @@ function AvailabilityResults({
                       request,
                       onSelect: (chosen) => choose(chosen.roomId),
                     }}
+                    selection={{
+                      selected: selected?.roomId === room.roomId,
+                      onSelect: () => choose(room.roomId),
+                    }}
                   />
-                  <div className="room-card-selection">
-                    {selected?.roomId === room.roomId && (
-                      <>
-                        <p className="room-selection-label">선택된 객실</p>
-                        <a className="selection-review-jump" href="#room-selection-panel-title">
-                          선택한 객실 확인하기 ↓
-                        </a>
-                      </>
-                    )}
-                    <button
-                      className="primary-action"
-                      type="button"
-                      aria-label={`${room.name} 선택`}
-                      aria-pressed={selected?.roomId === room.roomId}
-                      onClick={() => choose(room.roomId)}
-                    >
-                      선택
-                    </button>
-                  </div>
                 </li>
               ))}
             </ul>
@@ -253,75 +234,66 @@ function AvailabilityResults({
       )}
     </section>
   )
-  function renderLayout(price?: BookingPriceQuery) {
-    const summary = selected && (
-      <div className="selected-room" role="status" aria-label="선택한 객실">
-        <p className="selected-room-title">선택한 객실: {selected.name}</p>
-        <BookingSummary room={selected} request={request} compact price={price} />
-        <p className="selection-panel-notice">
-          선택은 예약 확정이 아닙니다. 최종 금액과 가용성은 예약 시 다시 확인합니다.
-        </p>
-        {bookingStarted ? (
-          <a href="#booking-stage-title">예약 입력으로 이동</a>
-        ) : (
-          <button className="primary-action" type="button" onClick={proceed}>
-            {onLoginRequired ? '예약하려면 로그인' : '예약 정보 입력'}
-          </button>
-        )}
-        <button type="button" onClick={() => choose(null)}>
-          객실 선택 해제
+  const summary = selected && (
+    <div className="selected-room" role="status" aria-label="선택한 객실">
+      <p className="selected-room-title">선택한 객실: {selected.name}</p>
+      <BookingSummary room={selected} request={request} compact price={price} />
+      <p className="selection-panel-notice">
+        선택은 예약 확정이 아닙니다. 최종 금액과 가용성은 예약 시 다시 확인합니다.
+      </p>
+      {bookingStarted ? (
+        <a href="#booking-stage-title">예약 입력으로 이동</a>
+      ) : (
+        <button className="primary-action" type="button" onClick={proceed}>
+          {onLoginRequired ? '예약하려면 로그인' : '예약 정보 입력'}
         </button>
-      </div>
-    )
-    return (
-      <RoomExplorationLayout
-        introduction={introduction}
-        information={information}
-        controls={controls}
-        rooms={rooms}
-        hasAppliedStay
-        summary={summary}
-        selectedName={selected?.name}
-        onContinue={selected && !bookingStarted ? proceed : undefined}
-        booking={
-          bookingActive &&
-          selected && (
-            <section className="detail-booking-stage" aria-labelledby="booking-stage-title">
-              <BookingFlow
-                price={price}
-                onRecheck={() => {
-                  focusAfterRecheck.current = true
-                  choose(null)
-                  retry()
-                }}
-                onReturn={() => {
-                  setBookingStarted(false)
-                  requestAnimationFrame(() =>
-                    document.getElementById('room-selection-panel-title')?.focus(),
-                  )
-                }}
-                onComplete={onComplete}
-                selection={{
-                  accommodation: {
-                    accommodationId,
-                    name: accommodationName,
-                    representativeImage: accommodationImage,
-                  },
-                  room: selected,
-                  stay: request,
-                }}
-              />
-            </section>
-          )
-        }
-      />
-    )
-  }
-  return selected ? (
-    <BookingPriceSession key={selected.roomId} room={selected} request={request}>
-      {renderLayout}
-    </BookingPriceSession>
-  ) : (
-    renderLayout()
+      )}
+      <button type="button" onClick={() => choose(null)}>
+        객실 선택 해제
+      </button>
+    </div>
+  )
+  return (
+    <RoomExplorationLayout
+      introduction={introduction}
+      information={information}
+      controls={controls}
+      rooms={rooms}
+      hasAppliedStay
+      summary={summary}
+      selectedName={selected?.name}
+      onContinue={selected && !bookingStarted ? proceed : undefined}
+      booking={
+        bookingActive &&
+        selected && (
+          <section className="detail-booking-stage" aria-labelledby="booking-stage-title">
+            <BookingFlow
+              price={price}
+              onRecheck={() => {
+                focusAfterRecheck.current = true
+                choose(null)
+                retry()
+              }}
+              onReturn={() => {
+                setBookingStarted(false)
+                requestAnimationFrame(() =>
+                  document.getElementById('room-selection-panel-title')?.focus(),
+                )
+              }}
+              onComplete={onComplete}
+              selection={{
+                accommodation: {
+                  accommodationId,
+                  name: accommodationName,
+                  representativeImage: accommodationImage,
+                },
+                room: selected,
+                stay: request,
+              }}
+            />
+          </section>
+        )
+      }
+    />
   )
 }

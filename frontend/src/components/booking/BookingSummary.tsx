@@ -1,11 +1,10 @@
-import { useCallback, type ReactNode } from 'react'
-import { getBookingPrice, type BookingPrice } from '../../api/bookingPrice'
+import type { ReactNode } from 'react'
 import type { AvailabilityRequest } from '../../api/availabilityValidation'
 import type { RoomResponse } from '../../api/room'
-import { useDetailQuery } from '../../pages/useDetailQuery'
 import { ErrorState } from '../ui/ErrorState'
 import { LoadingState } from '../ui/LoadingState'
-import { formatMinorUnits, toMinorUnits } from '../../utils/money'
+import { formatBookingEstimate, formatCatalogPrice, toMinorUnits } from '../../utils/money'
+import { useBookingPrice, type BookingPriceQuery } from './useBookingPrice'
 
 export function BookingSummary({
   room,
@@ -29,7 +28,7 @@ export function BookingSummary({
   )
 }
 
-export type BookingPriceQuery = ReturnType<typeof useDetailQuery<BookingPrice>>
+export type { BookingPriceQuery } from './useBookingPrice'
 
 // A selected stay owns one read across exploration, guest input and review.
 export function BookingPriceSession({
@@ -41,12 +40,7 @@ export function BookingPriceSession({
   request: AvailabilityRequest
   children: (price: BookingPriceQuery) => ReactNode
 }) {
-  const load = useCallback(
-    (signal: AbortSignal) =>
-      getBookingPrice(room.roomId, request.checkInDate, request.checkOutDate, signal),
-    [room.roomId, request.checkInDate, request.checkOutDate],
-  )
-  const price = useDetailQuery(load)
+  const price = useBookingPrice(room.roomId, request)
   return children(price)
 }
 
@@ -80,7 +74,7 @@ function BookingPriceView({
         {state.status === 'success' && (
           <>
             <p className="booking-total">
-              총 예상 금액: {formatMinorUnits(state.data.totalMinorUnits)}
+              총 예상 금액: {formatBookingEstimate(state.data.totalMinorUnits)}
             </p>
             <details>
               <summary>{state.data.nights.length}박 요금 내역</summary>
@@ -89,7 +83,7 @@ function BookingPriceView({
                   <li key={night.stayDate}>
                     {night.stayDate} ·{' '}
                     <span>{night.source === 'DAILY' ? '날짜별 요금' : '기본 요금'}</span> ·{' '}
-                    {formatMinorUnits(toMinorUnits(night.nightlyPrice))}
+                    {formatBookingEstimate(toMinorUnits(night.nightlyPrice))}
                   </li>
                 ))}
               </ul>
@@ -117,14 +111,12 @@ function BookingPriceView({
       {state.status === 'success' && (
         <>
           <p className="booking-total" role="status">
-            총 예상 금액: {formatMinorUnits(state.data.totalMinorUnits)}
+            총 예상 금액: {formatBookingEstimate(state.data.totalMinorUnits)}
           </p>
           <details className="booking-price-details">
             <summary>{state.data.nights.length}박 요금 내역</summary>
             <p className="booking-note">
-              기본 1박 가격:{' '}
-              {room.nightlyPrice.toLocaleString('ko-KR', { maximumFractionDigits: 20 })}. 날짜별
-              요금을 합산합니다.
+              기본 1박 가격: {formatCatalogPrice(room.nightlyPrice)}. 날짜별 요금을 합산합니다.
             </p>
             <p className="booking-table-hint" id="booking-table-hint">
               좁은 화면에서는 요금 표를 좌우로 스크롤할 수 있습니다.
@@ -150,7 +142,7 @@ function BookingPriceView({
                     <tr key={night.stayDate}>
                       <th scope="row">{night.stayDate}</th>
                       <td>{night.source === 'DAILY' ? '날짜별 요금' : '기본 요금'}</td>
-                      <td>{formatMinorUnits(toMinorUnits(night.nightlyPrice))}</td>
+                      <td>{formatBookingEstimate(toMinorUnits(night.nightlyPrice))}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -376,7 +376,7 @@ describe('Admin Management connected flow (HTTP mocks, not Backend authorization
     expect(screen.queryByText('퀸 1개')).toBeNull()
     expect(screen.queryByText('정원', { selector: 'dd' })).toBeNull()
     fireEvent.click(trigger)
-    const roomDialog = within(await screen.findByRole('dialog', { name: '객실 상세' }))
+    const roomDialog = within(await screen.findByRole('dialog', { name: '스탠다드' }))
     await roomDialog.findByRole('heading', { name: '스탠다드' })
     await roomDialog.findByText('퀸 1개')
     expect(roomDialog.getByText('28.5 ㎡')).toBeTruthy()

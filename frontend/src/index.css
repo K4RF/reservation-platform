@@ -1596,7 +1596,9 @@ legend {
   display: inline-flex;
   align-items: center;
   min-height: var(--control-min-height);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
+  margin-inline-start: auto;
 }
 .accommodation-detail-page .room-selection-panel .selected-room {
   padding: 0;
@@ -1685,27 +1687,19 @@ legend {
   margin-block-end: 0;
 }
 
-.availability-room-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.availability-room-item .accommodation-card {
-  height: auto;
-  flex: 1;
-}
-.availability-room-item.availability-room-selected .accommodation-card {
+.catalog-room-card.catalog-room-card-selected {
   border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+.catalog-room-card-selected .catalog-status {
+  color: var(--color-primary);
   background: var(--color-secondary);
 }
-.room-selection-label {
-  margin: 0;
+.room-card-select[aria-pressed='true'] {
   color: var(--color-primary);
-  font-weight: var(--font-weight-bold);
-}
-.availability-room-item button[aria-pressed='true'] {
-  border-style: dashed;
-  background: var(--color-primary-hover);
+  background: var(--color-secondary);
+  border-color: var(--color-primary);
+  box-shadow: none;
 }
 .selected-room .selected-room-title {
   color: var(--color-primary);
@@ -1772,12 +1766,47 @@ legend {
   font-family: var(--font-family-display);
   font-size: var(--font-size-xl);
 }
-.room-card-selection {
+.room-card-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: end;
-  gap: var(--space-3);
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+}
+.room-card-rate {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.room-card-rate > span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.room-card-rate > strong {
+  color: var(--color-text);
+  font-size: var(--font-size-xl);
+  font-variant-numeric: tabular-nums;
+}
+.room-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+}
+.room-card-select {
+  min-inline-size: 5.5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .catalog-room-card-exploration {
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+  }
 }
 .detail-booking-rail.room-selection-panel {
   position: sticky;
@@ -4260,6 +4289,7 @@ form[aria-label='대표 투숙객 정보'] {
   overflow-y: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
+  scroll-padding-block-start: 5rem;
 }
 .room-detail-dialog::backdrop {
   background: var(--color-primary);
@@ -4269,40 +4299,78 @@ form[aria-label='대표 투숙객 정보'] {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-3) var(--space-6);
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-secondary);
+  background: var(--color-surface);
+}
+.room-detail-eyebrow {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 .room-detail-header h2 {
   margin: 0;
   font-size: var(--font-size-xl);
+  line-height: 1.25;
 }
-.room-detail-header button {
-  max-width: 100%;
-  white-space: normal;
+.room-detail-close {
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-min-height);
+  block-size: var(--control-min-height);
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
 }
-.room-detail-dialog > :not(.room-detail-header) {
-  margin-inline: var(--space-6);
+.room-detail-close:hover {
+  border-color: transparent;
+  background: var(--color-secondary);
+  color: var(--color-primary);
 }
-.room-detail-dialog > :last-child {
-  margin-bottom: var(--space-6);
+.room-detail-close svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
 }
-.room-detail-name {
-  margin-block-start: var(--space-4);
-  font-size: var(--font-size-2xl);
+.room-detail-body {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+.room-detail-body > * {
+  min-inline-size: 0;
+}
+.room-detail-media .catalog-photo-full {
+  aspect-ratio: 16 / 10;
+  max-block-size: min(22rem, 46dvh);
+}
+.room-detail-summary {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+.room-detail-summary > .catalog-status {
+  margin: 0;
 }
 .room-detail-dialog .room-detail-facts {
+  inline-size: 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-background);
+  margin: 0;
+}
+.room-detail-facts .room-detail-price {
+  font-variant-numeric: tabular-nums;
+}
+.room-detail-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 :is(.room-detail-facts, .room-detail-features) dt {
   color: var(--color-text-muted);
@@ -4312,17 +4380,16 @@ form[aria-label='대표 투숙객 정보'] {
   margin: var(--space-1) 0 0;
   font-weight: var(--font-weight-semibold);
 }
-.room-detail-dialog .room-detail-metadata {
-  margin-block: var(--space-5);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-background);
+.room-detail-section,
+.room-detail-footer {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border);
 }
-.room-detail-metadata h4 {
+.room-detail-section h3 {
   margin: 0;
+  font-size: var(--font-size-lg);
 }
-.room-detail-metadata > :not(h4) {
+.room-detail-section > :not(h3) {
   margin: var(--space-3) 0 0;
 }
 .room-detail-description {
@@ -4336,6 +4403,18 @@ form[aria-label='대표 투숙객 정보'] {
 }
 .room-detail-features dd {
   white-space: pre-wrap;
+}
+.room-detail-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.room-detail-stay {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
 }
 /* A tall sticky header must not consume a narrow/short modal's scroll viewport. */
 @media (max-width: 24rem), (max-height: 36rem) {
@@ -4351,10 +4430,11 @@ form[aria-label='대표 투숙객 정보'] {
     border-radius: var(--radius-card) var(--radius-card) 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .room-detail-header {
+  .room-detail-header,
+  .room-detail-body {
     padding-inline: var(--space-4);
   }
-  .room-detail-dialog > :not(.room-detail-header) {
-    margin-inline: var(--space-4);
+  .room-detail-footer > button {
+    flex: 1 1 auto;
   }
 }

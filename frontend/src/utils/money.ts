@@ -15,3 +15,20 @@ export function formatMinorUnits(amount: bigint): string {
   if (amount < 0n) throw new RangeError('Invalid amount')
   return `${new Intl.NumberFormat('ko-KR').format(amount / 100n)}.${String(amount % 100n).padStart(2, '0')}`
 }
+
+const wholePrice = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 })
+
+export function hasKrwCatalogPrices(): boolean {
+  return import.meta.env.VITE_CATALOG_CURRENCY === 'KRW'
+}
+
+// Browsing only: keep the stored amount intact and mark prices with a discarded fraction.
+export function formatCatalogPrice(amount: number): string {
+  const whole = Math.trunc(amount)
+  return `${whole === amount ? '' : '약 '}${wholePrice.format(whole)}${hasKrwCatalogPrices() ? '원' : ''}`
+}
+
+export function formatBookingEstimate(amount: bigint): string {
+  if (!hasKrwCatalogPrices()) return formatMinorUnits(amount)
+  return `${amount % 100n === 0n ? '' : '약 '}${wholePrice.format(amount / 100n)}원`
+}
