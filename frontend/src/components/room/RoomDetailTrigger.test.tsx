@@ -100,7 +100,7 @@ describe('public room detail and history boundary', () => {
     await screen.findByRole('heading', { name: room.name, level: 3 })
     const dialog = screen.getByRole('dialog')
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
-    fireEvent.click(within(dialog).getByRole('button', { name: '다음 사진' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '객실 사진 2번 보기' }))
     fireEvent.error(within(dialog).getByRole('img'))
     const info = within(dialog).getByRole('region', { name: '객실 소개' })
     expect(info.textContent).toContain(metadata.description)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { MediaResponse } from '../../api/media'
 import { CatalogImage } from './CatalogImage'
 import { SearchLayer } from '../room/SearchLayer'
@@ -92,39 +92,113 @@ function PhotoBrowser({
   initialIndex?: number
 }) {
   const [index, setIndex] = useState(initialIndex)
-  const previous = useRef<HTMLButtonElement>(null)
-  const next = useRef<HTMLButtonElement>(null)
-  const restoreNavigationFocus = useRef(false)
+  const strip = useRef<HTMLDivElement>(null)
+  const thumbnails = useRef<Array<HTMLButtonElement | null>>([])
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const helpId = useId()
+  const multiple = images.length > 1
   useEffect(() => {
-    if (!restoreNavigationFocus.current) return
-    // A focused button becoming disabled must not drop keyboard focus onto the inert body.
-    ;(index === 0 ? next : previous).current?.focus()
-    restoreNavigationFocus.current = false
+    const container = strip.current
+    const active = thumbnails.current[index]
+    if (!container || !active) return
+    // Reveal the active thumbnail horizontally without moving the page or dialog.
+    const viewport = container.getBoundingClientRect()
+    const button = active.getBoundingClientRect()
+    if (button.left < viewport.left || button.right > viewport.right) {
+      container.scrollLeft += (button.left + button.right - viewport.left - viewport.right) / 2
+    }
   }, [index])
-  function move(value: number) {
-    restoreNavigationFocus.current = value === 0 || value === images.length - 1
-    setIndex(value)
+  function thumbnailKey(event: KeyboardEvent<HTMLButtonElement>, position: number) {
+    let target: number
+    switch (event.key) {
+      case 'ArrowLeft':
+        target = Math.max(0, position - 1)
+        break
+      case 'ArrowRight':
+        target = Math.min(images.length - 1, position + 1)
+        break
+      case 'Home':
+        target = 0
+        break
+      case 'End':
+        target = images.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    setIndex(target)
+    thumbnails.current[target]?.focus({ preventScroll: true })
   }
   const current = images[index]
   return (
     <div className="catalog-photo-browser" role="region" aria-label={`${label} 탐색`}>
-      <CatalogImage image={current} priority className="catalog-photo-full" creditLinks />
-      <p role="status">
-        {index + 1} / {images.length} · {current.altText}
-      </p>
-      <div className="action-group">
-        <button ref={previous} type="button" disabled={index === 0} onClick={() => move(index - 1)}>
-          이전 사진
-        </button>
-        <button
-          type="button"
-          disabled={index === images.length - 1}
-          ref={next}
-          onClick={() => move(index + 1)}
-        >
-          다음 사진
-        </button>
+      <div
+        className={multiple ? 'catalog-photo-swipe' : undefined}
+        onTouchStart={(event) => {
+          const start = event.touches[0]
+          touch.current =
+            multiple && event.touches.length === 1 ? { x: start.clientX, y: start.clientY } : null
+        }}
+        onTouchCancel={() => {
+          touch.current = null
+        }}
+        onTouchEnd={(event) => {
+          const start = touch.current
+          const end = event.changedTouches[0]
+          touch.current = null
+          if (!start || !end || event.touches.length !== 0) return
+          const dx = end.clientX - start.x
+          const dy = end.clientY - start.y
+          if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) return
+          setIndex((current) =>
+            Math.max(0, Math.min(images.length - 1, current + (dx < 0 ? 1 : -1))),
+          )
+        }}
+      >
+        <CatalogImage image={current} priority className="catalog-photo-full" creditLinks />
       </div>
+      <p className="catalog-photo-caption" role="status">
+        <span className="catalog-photo-count">
+          {index + 1} / {images.length}
+        </span>
+        <span>{current.altText}</span>
+      </p>
+      {multiple && (
+        <>
+          <p className="sr-only" id={helpId}>
+            썸네일을 누르거나, 썸네일에 포커스를 둔 뒤 좌우 방향키로 사진을 고르세요.
+          </p>
+          <div
+            className="catalog-photo-thumbs"
+            ref={strip}
+            role="group"
+            aria-label={`${label} 썸네일`}
+            aria-describedby={helpId}
+          >
+            {images.map((image, position) => (
+              <button
+                key={image.mediaId}
+                ref={(element) => {
+                  thumbnails.current[position] = element
+                }}
+                className="catalog-photo-thumb"
+                type="button"
+                aria-label={`${label} ${position + 1}번 보기`}
+                aria-current={position === index ? 'true' : undefined}
+                tabIndex={position === index ? 0 : -1}
+                onClick={() => setIndex(position)}
+                onKeyDown={(event) => thumbnailKey(event, position)}
+              >
+                <div aria-hidden="true">
+                  <CatalogImage image={image} className="catalog-photo-thumb-image" />
+                  <span className="catalog-photo-thumb-number">{position + 1}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }
