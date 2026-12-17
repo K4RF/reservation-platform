@@ -1,0 +1,45 @@
+name: Portfolio CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - "portfolio/**"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".gitattributes"
+      - "frontend/src/assets/brand/home-a1-*.webp"
+      - ".github/workflows/portfolio-ci.yml"
+  push:
+    branches:
+      - develop
+    paths:
+      - "portfolio/**"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".gitattributes"
+      - "frontend/src/assets/brand/home-a1-*.webp"
+      - ".github/workflows/portfolio-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  portfolio:
+    name: Static Portfolio Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.19.0"
+
+      - name: Build static portfolio
+        run: node portfolio/build.mjs
+
+      - name: Verify routes, assets and manifest in Hosting emulator
+        run: npx --yes firebase-tools@16.0.0 emulators:exec --only hosting --project demo-reservation-platform-portfolio --config firebase.json "node portfolio/verify.mjs"

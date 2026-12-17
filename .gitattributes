@@ -1,0 +1,6 @@
+/.firebaserc text eol=lf
+/firebase.json text eol=lf
+/portfolio/*.css text eol=lf
+/portfolio/*.js text eol=lf
+/portfolio/*.mjs text eol=lf
+/portfolio/assets/*.webp binary

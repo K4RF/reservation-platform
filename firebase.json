@@ -1,0 +1,35 @@
+{
+  "hosting": {
+    "site": "reservation-platform-portfolio",
+    "public": "portfolio/dist",
+    "ignore": ["**/.*", "**/node_modules/**", "**/*.map"],
+    "trailingSlash": false,
+    "rewrites": [
+      { "source": "/explore", "destination": "/pages/explore.html" },
+      { "source": "/stays/tide-house", "destination": "/pages/tide-house.html" },
+      { "source": "/stays/pine-house", "destination": "/pages/pine-house.html" },
+      { "source": "/stays/courtyard-stay", "destination": "/pages/courtyard-stay.html" }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          },
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Referrer-Policy", "value": "no-referrer" }
+        ]
+      },
+      {
+        "source": "/assets/*.webp",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }]
+      }
+    ]
+  },
+  "emulators": {
+    "hosting": { "host": "127.0.0.1", "port": 5095 },
+    "ui": { "enabled": false }
+  }
+}
