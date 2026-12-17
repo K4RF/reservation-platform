@@ -1,8 +1,10 @@
 # v1.0.0 배포 인계 체크리스트 (#384)
 
-v0.7.0의 **격리 검증 결과**를 인계한다. 이 문서는 배포 승인, 용량 보장, 운영 전환 기록이 아니다.
-실제 AWS, 이미지 배포, CI/CD 권한, HTTPS·도메인, 운영 롤백은 [v1.0.0](https://github.com/K4RF/reservation-platform/milestone/11)에서 검증한다.
-[통합 회귀 기록](../testing/production-readiness-regression.md)을 검토한 뒤 아래의 운영 확인 항목을 별도로 승인한다.
+v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)를 인계한다.
+[v1.0.0](https://github.com/K4RF/reservation-platform/milestone/11)의 첫 공개는 무료 한도 내 Firebase Hosting Spark 정적 포트폴리오다.
+전체 예약 시스템은 로컬에서 시연한다. 프로젝트 플랜·기본 HTTPS·공개 자산·공개 확인 절차는 [ADR-011](../adr/011-spark-portfolio-release.md)을 따른다.
+[공개 포트폴리오 및 로컬 시연의 v1.0.0 최종 검증과 릴리스 인계 (#433)](v1.0.0-release-handoff.md)를 확인한다.
+아래 체크리스트는 전체 예약 시스템을 운영 환경에 공개할 때 적용한다. 운영 환경 구성과 유료 자원 생성은 사용자 승인 이후 진행한다.
 
 ## 이미지와 배포 입력 — 릴리스 담당자
 
