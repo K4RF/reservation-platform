@@ -3,6 +3,7 @@
 services:
   backend:
     image: ${BACKEND_IMAGE:?approved backend image required}
+    platform: linux/amd64
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: production
@@ -44,6 +45,7 @@ services:
 
   frontend:
     image: ${FRONTEND_IMAGE:?approved frontend image required}
+    platform: linux/amd64
     restart: unless-stopped
     depends_on:
       backend:

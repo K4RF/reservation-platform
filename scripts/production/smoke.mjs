@@ -116,6 +116,8 @@ try {
     },
   }))
   assert.equal(plan.services.backend.environment.SPRING_PROFILES_ACTIVE, 'production')
+  assert.equal(plan.services.backend.platform, 'linux/amd64')
+  assert.equal(plan.services.frontend.platform, 'linux/amd64')
   assert.equal(plan.services.backend.environment.OAUTH2_API_ORIGIN, publicOrigin)
   assert.ok(!plan.services.backend.ports)
   assert.ok(!plan.services.backend.environment.JWT_SECRET)
@@ -168,6 +170,7 @@ try {
   const js = await (await request(url, asset, 200)).text()
   assert.ok(js.includes(publicOrigin))
   assert.ok(!js.includes('http://localhost:8080'))
+  assert.ok(!js.includes('/__catalog-demo/'))
   await request(url, '/assets/absent.js', 404)
   for (const route of ['/actuator/health', '/swagger-ui.html', '/v3/api-docs']) await request(url, route, 404)
   await request(url, '/healthz', 200)
