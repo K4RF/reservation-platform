@@ -18,12 +18,19 @@ FROM nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c0
 ARG REVISION
 ARG PUBLIC_ORIGIN
 ARG CATALOG_CURRENCY=""
+ARG TARGETARCH
 LABEL org.opencontainers.image.source="https://github.com/K4RF/reservation-platform" \
     org.opencontainers.image.revision="$REVISION" \
     io.reservation.public-origin="$PUBLIC_ORIGIN" \
     io.reservation.catalog-currency="$CATALOG_CURRENCY"
-# Patch the runtime base's BusyBox package family flagged in the #424 image scan.
-RUN apk add --no-cache --upgrade busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35
+# The signed Alpine 3.24 repositories currently publish different revisions per arch.
+# ARM64 is a rehearsal candidate only until its remaining High findings are fixed.
+RUN case "$TARGETARCH" in \
+      amd64) version=1.37.0-r35 ;; \
+      arm64) version=1.37.0-r32 ;; \
+      *) exit 1 ;; \
+    esac \
+    && apk add --no-cache --upgrade "busybox=$version" "busybox-binsh=$version" "ssl_client=$version"
 COPY nginx.conf /etc/nginx/reservation.conf
 COPY --from=build /build/dist/ /srv/reservation/
 USER 101:101
