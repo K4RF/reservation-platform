@@ -1,0 +1,75 @@
+# Application-only skeleton; #426 must provision and verify the external data services.
+# Use a dedicated --env-file; never use the repository development .env.
+services:
+  backend:
+    image: ${BACKEND_IMAGE:?approved backend image required}
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      DB_URL: ${DB_URL:?verified MySQL TLS URL required}
+      MYSQL_USER: ${MYSQL_USER:?application DML account required}
+      REDIS_HOST: ${REDIS_HOST:?verified Redis DNS required}
+      REDIS_PORT: ${REDIS_PORT:?verified Redis TLS port required}
+      REDIS_USERNAME: ${REDIS_USERNAME:?dedicated Redis ACL user required}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:?verified Kafka TLS endpoints required}
+      KAFKA_KEYSTORE_LOCATION: file:/run/tls/reservation-kafka.p12
+      JAVA_TOOL_OPTIONS: ${PRODUCTION_JAVA_TLS_OPTIONS:-}
+      OAUTH2_FRONTEND_BASE_URL: ${PUBLIC_ORIGIN:?approved HTTPS origin required}
+      OAUTH2_API_ORIGIN: ${PUBLIC_ORIGIN:?approved HTTPS origin required}
+      MEDIA_STORAGE_ROOT: /var/lib/reservation/media
+    volumes:
+      - type: bind
+        source: ${PRODUCTION_SECRET_DIR:?provisioned config tree required}
+        target: /run/secrets/reservation
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PRODUCTION_TLS_DIR:?provisioned TLS material required}
+        target: /run/tls
+        read_only: true
+        bind:
+          create_host_path: false
+      - media:/var/lib/reservation/media
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    cpus: 2.0
+    pids_limit: 256
+    networks: [app, data]
+    stop_grace_period: 30s
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?approved frontend image required}
+    platform: linux/amd64
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Host TLS ingress only; never bind the plaintext listener to a public address.
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-18080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    networks: [app]
+
+networks:
+  app:
+  data:
+    external: true
+    name: ${PRODUCTION_DATA_NETWORK:?approved private data network required}
+
+volumes:
+  media:
+    external: true
+    name: ${PRODUCTION_MEDIA_VOLUME:?approved persistent Media volume required}

@@ -1,0 +1,18 @@
+# Non-secret deployment-tool inputs only. Copy outside Git and set real approved values.
+# Image refs must be immutable approved digests (local tags only for isolated testing).
+BACKEND_IMAGE=
+FRONTEND_IMAGE=
+PUBLIC_ORIGIN=
+FRONTEND_PORT=18080
+DB_URL=
+MYSQL_USER=
+REDIS_HOST=
+REDIS_PORT=
+REDIS_USERNAME=
+KAFKA_BOOTSTRAP_SERVERS=
+PRODUCTION_SECRET_DIR=
+PRODUCTION_TLS_DIR=
+PRODUCTION_MEDIA_VOLUME=
+PRODUCTION_DATA_NETWORK=
+# Optional non-secret trust-store path/type options, never passwords or tokens.
+PRODUCTION_JAVA_TLS_OPTIONS=
