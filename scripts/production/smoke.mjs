@@ -20,6 +20,7 @@ const env = {
   ...process.env,
   COMPOSE_DISABLE_ENV_FILE: '1',
   SMOKE_ARCH: arch,
+  SMOKE_BACKEND_START_PERIOD: arch === 'arm64' ? '360s' : '120s',
   SMOKE_BACKEND_IMAGE: images.backend,
   SMOKE_FRONTEND_IMAGE: images.frontend,
   SMOKE_DB_PASSWORD: random(),
@@ -79,7 +80,7 @@ const base = ['compose', '--env-file', envFile, '--project-name', project, '-f',
 const compose = (...args) => docker(...base, ...args)
 
 async function request(url, path, expected, init = {}) {
-  const response = await fetch(`${url}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(10000), ...init })
+  const response = await fetch(`${url}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(arch === 'arm64' ? 60000 : 10000), ...init })
   assert.equal(response.status, expected, path.split('?')[0])
   return response
 }
@@ -128,7 +129,7 @@ try {
   console.log('Production Compose configuration and mount/network boundary verified (no production startup)')
   compose('config', '--quiet')
   console.log(`Starting isolated image smoke (${project})`)
-  const started = command('docker', [...base, 'up', '-d', '--wait', '--wait-timeout', '300', '--no-build', '--pull', 'missing'], { stdio: 'inherit' })
+  const started = command('docker', [...base, 'up', '-d', '--wait', '--wait-timeout', arch === 'arm64' ? '600' : '300', '--no-build', '--pull', 'missing'], { stdio: 'inherit' })
   assert.equal(started.status, 0, 'Isolated stack did not become healthy')
 
   const ids = Object.fromEntries(['backend', 'frontend'].map(service => [service, compose('ps', '-q', service)]))

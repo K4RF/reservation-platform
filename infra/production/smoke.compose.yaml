@@ -26,6 +26,9 @@ services:
   backend:
     image: ${SMOKE_BACKEND_IMAGE:?local candidate required}
     platform: linux/${SMOKE_ARCH:?candidate architecture required}
+    healthcheck:
+      # Reuse the image's HTTP check; emulated ARM64 JVM startup needs a longer grace period.
+      start_period: ${SMOKE_BACKEND_START_PERIOD:?architecture-specific grace period required}
     depends_on:
       mysql:
         condition: service_healthy
