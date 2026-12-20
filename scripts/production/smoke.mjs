@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, chmodSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,6 +19,7 @@ const random = () => randomBytes(24).toString('hex')
 const env = {
   ...process.env,
   COMPOSE_DISABLE_ENV_FILE: '1',
+  SMOKE_ARCH: arch,
   SMOKE_BACKEND_IMAGE: images.backend,
   SMOKE_FRONTEND_IMAGE: images.frontend,
   SMOKE_DB_PASSWORD: random(),
@@ -66,7 +67,7 @@ for (const [service, image] of Object.entries(images)) {
 }
 
 // Confirm the default image fails closed without real runtime input. No network, no data mounts.
-const rejected = command('docker', ['run', '--rm', '--network', 'none', images.backend])
+const rejected = command('docker', ['run', '--rm', '--platform', `linux/${arch}`, '--network', 'none', images.backend])
 assert.notEqual(rejected.status, 0, 'Bare production image should not start')
 assert.match(rejected.stdout + rejected.stderr, /Invalid production setting spring\.datasource\.url/)
 console.log('Production profile rejects missing runtime configuration')
@@ -84,6 +85,26 @@ async function request(url, path, expected, init = {}) {
 }
 
 try {
+  // Positive production config validation only: generated fixture values, real read-only
+  // configtree mount, and no network or service clients. No real OAuth keys or TLS endpoints.
+  const secrets = join(dir, 'configtree')
+  mkdirSync(secrets, { mode: 0o755 })
+  chmodSync(dir, 0o755)
+  for (const [key, value] of Object.entries({
+    MYSQL_PASSWORD: random(), REDIS_PASSWORD: random(), JWT_SECRET: randomBytes(32).toString('base64'),
+    GOOGLE_CLIENT_ID: `123456789-${random()}.apps.googleusercontent.com`, GOOGLE_CLIENT_SECRET: random(),
+  })) writeFileSync(join(secrets, key), value, { mode: 0o644 })
+  const checkedConfig = docker('run', '--rm', '--platform', `linux/${arch}`, '--network', 'none', '--read-only', '--cap-drop', 'ALL',
+    '--security-opt', 'no-new-privileges:true', '--tmpfs', '/tmp:size=32m,mode=1777',
+    '--tmpfs', '/var/lib/reservation/media:size=16m,mode=0770,uid=10001,gid=10001',
+    '--mount', `type=bind,source=${secrets},target=/run/secrets/reservation,readonly`,
+    '-e', 'DB_URL=jdbc:mysql://mysql.internal:3306/catalog?sslMode=VERIFY_IDENTITY',
+    '-e', 'MYSQL_USER=catalog_app', '-e', 'REDIS_HOST=redis.internal', '-e', 'REDIS_PORT=6380',
+    '-e', 'REDIS_USERNAME=catalog_app', '-e', `OAUTH2_FRONTEND_BASE_URL=${publicOrigin}`,
+    '-e', `OAUTH2_API_ORIGIN=${publicOrigin}`, '-e', 'RESERVATION_KAFKA_ENABLED=false',
+    '-e', 'RESERVATION_KAFKA_OUTBOX_ENABLED=false', images.backend, '--check-production-config')
+  assert.match(checkedConfig, /Production configuration validated \(no service connections\)/)
+  console.log('Production config accepted from read-only synthetic secret files without network or connection factories')
   // Render the production skeleton with synthetic configuration, but never start it.
   const plan = JSON.parse(checked('docker', ['compose', '--env-file', envFile, '--project-name', `${project}-plan`, '-f', 'infra/production/compose.yaml', 'config', '--format', 'json'], {
     env: {
@@ -155,12 +176,26 @@ try {
   assert.deepEqual((await page.json()).content, [])
   await request(url, '/api/v1/reservations', 401)
   await request(url, '/api/v1/accommodations', 401, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  const jsonPost = data => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+  const account = { email: 'container-smoke@example.test', password: random() }
+  const member = await (await request(url, '/api/v1/members', 201, jsonPost(account))).json()
+  assert.equal(member.role, 'USER')
+  const session = await (await request(url, '/api/v1/auth/login', 200, jsonPost(account))).json()
+  assert.ok(session.accessToken && session.refreshToken && session.tokenType === 'Bearer')
+  const refreshed = await (await request(url, '/api/v1/auth/reissue', 200, jsonPost({ refreshToken: session.refreshToken }))).json()
+  assert.ok(refreshed.accessToken && refreshed.tokenType === 'Bearer')
+  const bearer = { authorization: `Bearer ${refreshed.accessToken}` }
+  await request(url, '/api/v1/reservations', 200, { headers: bearer })
+  await request(url, '/api/v1/accommodations', 403, { ...jsonPost({}), headers: { ...bearer, 'content-type': 'application/json' } })
+  await request(url, '/api/v1/auth/logout', 204, { method: 'POST', headers: bearer })
+  await request(url, '/api/v1/auth/reissue', 401, jsonPost({ refreshToken: session.refreshToken }))
   const oauth = await request(url, `/api/v1/auth/oauth2/google/start?state=${randomBytes(24).toString('base64url')}`, 302)
   assert.equal(oauth.headers.get('location'), '/oauth2/authorization/google')
-  const provider = await request(url, '/oauth2/authorization/google', 302, { headers: { cookie: oauth.headers.get('set-cookie')?.split(';')[0] ?? '' } })
+  const provider = await request(url, '/oauth2/authorization/google', 302, { headers: { cookie: oauth.headers.get('set-cookie')?.split(';')[0] ?? '', forwarded: 'host=untrusted.invalid;proto=https', 'x-forwarded-host': 'untrusted.invalid' } })
   assert.match(provider.headers.get('location'), /^https:\/\/accounts\.google\.com\//)
+  assert.ok(!new URL(provider.headers.get('location')).searchParams.get('redirect_uri').includes('untrusted.invalid'))
   // Do not follow a Google redirect or use any external account.
-  console.log('SPA direct routes, assets/404, API query/authorization and OAuth proxy redirect verified')
+  console.log('SPA direct routes, assets/404, MySQL signup/login, Redis reissue/logout, API authorization and OAuth proxy redirect verified')
 } finally {
   // Only this random project and its volumes; never the user's development stack.
   const cleanup = command('docker', [...base, 'down', '--volumes', '--remove-orphans'], { stdio: 'inherit' })
