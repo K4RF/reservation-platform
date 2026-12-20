@@ -408,6 +408,9 @@ v1.0.0은 Firebase Hosting Spark에서 무료 한도 내 [정적 포트폴리오
 전체 동적 서비스의 운영 배포와 결제 연결은 별도 승인 이후 검토합니다.
 [공개 아키텍처](docs/adr/011-spark-portfolio-release.md) · [v1.0.0 릴리스](https://github.com/K4RF/reservation-platform/releases/tag/v1.0.0)
 
+[운영 Docker 이미지 및 격리 검증 (#424)](docs/operations/production-containers.md)은 로컬 후보 빌드와
+실제 운영 배포의 설정 및 검증 범위를 구분합니다.
+
 Frontend는 [승인 시안](docs/ui/approved-design.md)을 기준으로 Home A1·Navy & Ivory,
 사진 중심 Search와 Detail을 구현했습니다. Backend Media 계약과 실제 업로드는 연결되어 있고,
 f0.6.0에서 실기기·외부 인증·서비스 자산과 최종 사용자 UX를 별도로 검수합니다.

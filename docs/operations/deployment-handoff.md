@@ -8,6 +8,9 @@ v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)�
 
 ## 이미지와 배포 입력 — 릴리스 담당자
 
+[#424 운영 이미지 빌드 및 로컬 격리 검증](production-containers.md)을 사용한다. 운영 배포 승인 전에는
+실제 외부 데이터 네트워크, Secret/TLS 또는 배포 Registry를 연결하지 않는다.
+
 - [ ] 배포 후보 Git SHA, Backend Boot JAR SHA-256, Backend 이미지 digest 및 build provenance를 한 릴리스로 연결한다.
   Java 21·Gradle Wrapper 9.5.1로 `./gradlew build`한 `bootJar`(plain JAR 제외)를 사용한다. 원격 CI 통과와 실제 이미지
   검증은 별개다. 앱은 비루트 계정으로 실행하고 베이스 이미지와 공급망 상태를 배포 시 다시 검사한다.
