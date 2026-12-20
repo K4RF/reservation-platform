@@ -14,7 +14,11 @@ FROM eclipse-temurin:21-jre-noble@sha256:db4cf61361c5cea7f09b6bbfecfc909f5be488e
 ARG REVISION
 LABEL org.opencontainers.image.source="https://github.com/K4RF/reservation-platform" \
     org.opencontainers.image.revision="$REVISION"
-RUN groupadd --gid 10001 reservation \
+# Patch the runtime base's shadow packages flagged in the #424 image scan.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends login=1:4.13+dfsg1-4ubuntu3.4 passwd=1:4.13+dfsg1-4ubuntu3.4 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 reservation \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin reservation \
     && install -d -o 10001 -g 10001 -m 0750 /var/lib/reservation/media
 WORKDIR /app

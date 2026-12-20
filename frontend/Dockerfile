@@ -22,6 +22,8 @@ LABEL org.opencontainers.image.source="https://github.com/K4RF/reservation-platf
     org.opencontainers.image.revision="$REVISION" \
     io.reservation.public-origin="$PUBLIC_ORIGIN" \
     io.reservation.catalog-currency="$CATALOG_CURRENCY"
+# Patch the runtime base's BusyBox package family flagged in the #424 image scan.
+RUN apk add --no-cache --upgrade busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35
 COPY nginx.conf /etc/nginx/reservation.conf
 COPY --from=build /build/dist/ /srv/reservation/
 USER 101:101
