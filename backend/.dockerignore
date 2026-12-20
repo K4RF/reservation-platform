@@ -1,0 +1,19 @@
+**
+!Dockerfile
+!gradlew
+!gradle/
+!gradle/wrapper/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+!build.gradle
+!settings.gradle
+!src/
+!src/main/
+!src/main/**
+# Never allow local configuration or credentials in the source context.
+**/.env*
+**/.local/**
+**/*.p12
+**/*.jks
+**/*.key
+**/*.pem
