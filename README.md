@@ -403,9 +403,10 @@ f0.6.0의 이슈별 증거, 최종 사용자 검수 절차와 다음 성능 테�
 `v*`는 Backend/Platform, `f*`는 Frontend Track입니다. 아래는 소스·문서 기준의 구현 범위이며,
 GitHub Milestone의 병합·종료 상태와는 구분합니다.
 
-v1.0.0의 첫 공개는 Firebase Hosting Spark에서 무료 한도 내 정적 포트폴리오를 제공하는 단계입니다.
+v1.0.0은 Firebase Hosting Spark에서 무료 한도 내 [정적 포트폴리오](https://reservation-platform-portfolio.web.app/)를 공개했습니다.
 로그인·예약·관리와 MySQL/Redis/Kafka 전체 흐름은 로컬 격리 환경에서 시연합니다.
-결제 연결과 유료 자원은 사용자 승인 이후 별도로 검토합니다. [공개 아키텍처](docs/adr/011-spark-portfolio-release.md)
+전체 동적 서비스의 운영 배포와 결제 연결은 별도 승인 이후 검토합니다.
+[공개 아키텍처](docs/adr/011-spark-portfolio-release.md) · [v1.0.0 릴리스](https://github.com/K4RF/reservation-platform/releases/tag/v1.0.0)
 
 Frontend는 [승인 시안](docs/ui/approved-design.md)을 기준으로 Home A1·Navy & Ivory,
 사진 중심 Search와 Detail을 구현했습니다. Backend Media 계약과 실제 업로드는 연결되어 있고,
