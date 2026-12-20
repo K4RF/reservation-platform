@@ -1,0 +1,43 @@
+name: Container Image CI
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'infra/production/**'
+      - 'scripts/production/**'
+      - '.github/workflows/container-image-ci.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'infra/production/**'
+      - 'scripts/production/**'
+      - '.github/workflows/container-image-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  image-smoke:
+    name: Build and Isolated Container Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.19.0'
+      - name: Build candidate images (no registry push)
+        run: |
+          docker build --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" -t reservation-424-backend:amd64 backend
+          docker build --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" --build-arg PUBLIC_ORIGIN=https://reservation-smoke.example.org -t reservation-424-frontend:amd64 frontend
+      - name: Run isolated smoke
+        run: node scripts/production/smoke.mjs amd64 "$GITHUB_SHA"
