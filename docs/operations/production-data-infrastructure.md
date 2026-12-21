@@ -131,6 +131,9 @@ Runner는 로컬 Docker만 허용하며 임의 이름의 내부 network/volume, 
 Redis TLS/ACL 및 보존, Kafka mTLS와 ACL, 예약 생성/변경/취소 및 Broker 중단 후 동일 볼륨으로 재시작·pending/ledger drain이다.
 격리 결과와 운영 디스크 암호화, 실제 CA 발급 및 관리형 서비스의 검증을 구분한다.
 
+#427 이후 runner는 실제 Linux UID 10001의 [보호 Secret/TLS 파일](production-secrets.md)을 사용하고,
+`--check-production-config` 및 접속/복구 이후 JWT 교체까지 검증한다. #426 초기 실행 결과는 아래에 보존한다.
+
 ### 로컬 실행 결과
 
 Backend 소스 SHA `36224597388f0a86cd74e0cd0b4828dfe68b151d` (#424 병합본)으로 Linux AMD64 이미지 빌드 및

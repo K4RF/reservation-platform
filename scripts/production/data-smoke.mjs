@@ -11,7 +11,7 @@ import { createDataFixture } from './data-fixture.mjs'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const project = `reservation-426-smoke-${randomBytes(6).toString('hex')}`
 const network = `${project}-data`
-const volumes = Object.fromEntries(['mysql', 'redis', 'kafka', 'media'].map(name => [name, `${project}-${name}`]))
+const volumes = Object.fromEntries(['mysql', 'redis', 'kafka', 'media', 'runtime-secrets', 'runtime-tls'].map(name => [name, `${project}-${name}`]))
 const image = 'reservation-426-backend:amd64'
 const mysqlImage = 'mysql:8.4@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb'
 const redisImage = 'redis:7.4@sha256:e9b2e45ecd47fbb69b877cf8d045d5cccaaaed52524b6e098b4abe8212994f73'
@@ -193,7 +193,11 @@ try {
     return [name, state.Mounts.find(mount => mount.Name === volumes[name]).Name]
   }))
   const initialVolumes = mountIds()
-  const appArgs = ['run', '-d', '--name', app, '--network', network, ...owned, '--read-only', '--tmpfs', '/tmp:size=128m,mode=1777', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--memory', '1536m', '--cpus', '2', ...volume(volumes.media, '/var/lib/reservation/media'), ...bind(fixture.appTls, '/run/tls'), ...bind(fixture.appSecret, '/run/secrets/reservation'),
+  // Seed dedicated synthetic Linux volumes as root, then mount read-only for
+  // the actual UID 10001 runtime. The migration, broker and ops paths remain separate.
+  const protect = ['run', '--rm', '-i', '--network', 'none', ...owned, '--user', '0:0', ...volume(volumes['runtime-secrets'], '/protected/runtime'), ...volume(volumes['runtime-tls'], '/protected/tls'), ...bind(fixture.appSecret, '/fixture/runtime'), ...bind(fixture.appTls, '/fixture/tls'), '--entrypoint', 'sh', image, '-ec', 'sh -e -s']
+  checked(protect, { input: 'cp /fixture/runtime/* /protected/runtime/; cp /fixture/tls/* /protected/tls/; chown root:10001 /protected/runtime /protected/runtime/* /protected/tls /protected/tls/*; chmod 0550 /protected/runtime /protected/tls; chmod 0440 /protected/runtime/* /protected/tls/*' })
+  const appArgs = ['run', '-d', '--name', app, '--network', network, ...owned, '--read-only', '--tmpfs', '/tmp:size=128m,mode=1777', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--memory', '1536m', '--cpus', '2', ...volume(volumes.media, '/var/lib/reservation/media'), '--mount', `type=volume,source=${volumes['runtime-tls']},target=/run/tls,readonly`, '--mount', `type=volume,source=${volumes['runtime-secrets']},target=/run/secrets/reservation,readonly`, '-e', 'RESERVATION_PRODUCTION_PROTECTED_FILES=true',
     '-e', `DB_URL=${dbUrl(schema)}`, '-e', 'MYSQL_USER=reservation_app', '-e', 'REDIS_HOST=redis.reservation.internal', '-e', 'REDIS_PORT=6380', '-e', 'REDIS_USERNAME=reservation_app', '-e', `KAFKA_BOOTSTRAP_SERVERS=${endpoint}`, '-e', 'KAFKA_KEYSTORE_LOCATION=file:/run/tls/reservation-kafka.p12', '-e', `JAVA_TOOL_OPTIONS=${javaTrust}`, '-e', `OAUTH2_FRONTEND_BASE_URL=${origin}`, '-e', `OAUTH2_API_ORIGIN=${origin}`, image]
   function http(path, expected, { method = 'GET', json, token } = {}) {
     const config = [`url = ${JSON.stringify(`http://127.0.0.1:8080/api/v1${path}`)}`, `request = ${JSON.stringify(method)}`, ...(json === undefined ? [] : [`header = "Content-Type: application/json"`, `data = ${JSON.stringify(JSON.stringify(json))}`]), ...(token ? [`header = ${JSON.stringify(`Authorization: Bearer ${token}`)}`] : [])].join('\n')
@@ -204,6 +208,8 @@ try {
     return i > 0 ? JSON.parse(result.stdout.slice(0, i)) : null
   }
   const readyApp = async () => eventually('production Backend health', () => http('/accommodations?page=0&size=1', 200), 150000)
+  assert.match(checked(['run', '--rm', ...appArgs.slice(4), '--check-production-config']), /Production configuration validated/)
+  console.log('Production runtime role and protected secret files verified against the data-stack configuration')
   try { checked(appArgs); await readyApp() } catch (error) { throw new Error(`${error.message}\n${sanitize(command(['logs', '--tail', '35', app]).stdout + command(['logs', '--tail', '35', app]).stderr)}`) }
   const date = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
   const owner = { email: 'owner-426@example.test', password: randomBytes(16).toString('hex') }
@@ -283,6 +289,20 @@ try {
   assert.equal(rootSql(`SELECT SUM(reserved_quantity) FROM ${schema}.room_inventories WHERE room_id=${room.roomId};`), '0')
   assert.deepEqual(offsets(dlt), before.dltOffsets)
   console.log('Same-volume restart: MySQL V6/booking, Redis Refresh/cache/expired TTL, Kafka topic IDs/offsets and pending/ledger order verified')
+  // Replace the key only while this synthetic app is stopped. No DB/Redis
+  // reset and no replay of reservation writes. Production uses new version dirs.
+  const rotatedJwt = randomBytes(32).toString('base64')
+  sensitive.push(rotatedJwt)
+  checked(['stop', '--time', '30', app]); checked(['rm', app])
+  checked(protect, { input: `printf '%s' '${rotatedJwt}' > /protected/runtime/JWT_SECRET` })
+  assert.match(checked(['run', '--rm', ...appArgs.slice(4), '--check-production-config']), /Production configuration validated/)
+  checked(appArgs); await readyApp()
+  http(reservationPath, 401, { token: reissued.accessToken })
+  http('/auth/reissue', 401, { method: 'POST', json: { refreshToken: ownerSession.refreshToken } })
+  const rotated = http('/auth/login', 200, { method: 'POST', json: owner })
+  sensitive.push(rotated.accessToken, rotated.refreshToken)
+  assert.equal(http(reservationPath, 200, { token: rotated.accessToken }).status, 'CANCELLED')
+  console.log('Rotated JWT via protected role file: old access/refresh rejected, new login and preserved data verified')
 } catch (error) {
   if (command(['inspect', app]).status === 0) {
     // Production log format omits request bodies, credentials and tokens.

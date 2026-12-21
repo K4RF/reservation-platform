@@ -1,7 +1,7 @@
 # 운영 Secret 관리 및 Runtime Configuration (#427)
 
 [운영 프로필](../architecture/production-configuration.md), [#424 운영 이미지](production-containers.md),
-[#425 GCP 후보](gcp-infrastructure.md), [#426 데이터 서비스](https://github.com/K4RF/reservation-platform/issues/426)의 연결 계약을 재사용한다.
+[#425 GCP 후보](gcp-infrastructure.md), [#426 데이터 서비스](production-data-infrastructure.md)의 연결 계약을 재사용한다.
 현재 승인된 Firebase Hosting Spark 정적 공개에는 DB·Redis·Kafka·JWT·Google 로그인·서버 API 비밀이 필요 없다.
 Cloud Secret Manager/KMS/IAM 생성, 실제 운영 CA 발급, 운영 OAuth Client 등록 및 비용은 승인 전 실행하지 않는다.
 
@@ -126,3 +126,18 @@ node scripts/production/secrets-smoke.mjs reservation-427-backend:amd64
 Runner는 새 무작위 label의 Linux volume, 생성한 합성 비밀/인증서만 사용한다. root 관리 작업과 UID 10001 runtime을 분리하고
 실제 configtree 검사, 잘못된 mode/owner/mount·혼입/overwrite·누락/개발값·PKCS12 오류·CA 오류·새 JWT 버전 재생성 및 출력 비노출을 검사한다.
 실제 운영 Secret/OAuth Client/인증서, Cloud 자원 및 외부 OAuth 왕복을 검증한 것은 아니다.
+
+[#426 데이터 스모크](production-data-infrastructure.md)도 동일한 strict 보호 파일 마운트를 사용하도록 갱신했다.
+`--check-production-config`와 실제 JVM 접속을 분리해 확인하며 후속 동일 볼륨 복구 검증 이후 합성 JWT를 교체한다.
+교체 후 이전 Access/Refresh 거절, 새 로그인 및 저장된 예약 조회를 확인한다. 이는 실제 운영 비밀을 회전하는 작업이 아니다.
+
+| 로컬 검증 | 결과 |
+| --- | --- |
+| Java 21 Gradle `build` (개발 Redis와 다른 임시 Redis) | Backend 472개 테스트, 실패/오류/skip 0; 후속 strict flag 회귀 테스트도 통과 |
+| Linux AMD64 Backend 이미지 build 및 `secrets-smoke.mjs` | 20개 보호 구성·거절·교체 사례 통과, 합성 비밀 출력 없음 |
+| #426 데이터 스택 + #427 보호 파일 적용 | 실제 JVM 구성 검사, MySQL V6/권한, Lettuce/Redisson, Kafka mTLS/ACL 및 예약/Outbox/원장 통과 |
+| 동일 데이터 volume 재시작 및 JWT 교체 | pending drain, 원장 순서, 기존 토큰 401, 새 로그인 및 기존 예약 조회 통과 |
+| Git ignore와 Image context | 자격증명 파일 이름/확장자 제외, Image 환경에 runtime 비밀 없음 |
+
+통합 테스트는 #426 병합 전에 별도 worktree의 동일 fixture/runner와 #427 Backend 이미지로 검증한 후,
+병합된 최신 `develop`에 동일 검증 코드를 반영했다. 실제 Cloud 운영 자원 및 사용자 소유 비밀은 미검증이다.
