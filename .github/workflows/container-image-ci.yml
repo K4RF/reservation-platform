@@ -41,3 +41,5 @@ jobs:
           docker build --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" --build-arg PUBLIC_ORIGIN=https://reservation-smoke.example.org -t reservation-424-frontend:amd64 frontend
       - name: Run isolated smoke
         run: node scripts/production/smoke.mjs amd64 "$GITHUB_SHA"
+      - name: Verify protected production secret files and safe replacement
+        run: node scripts/production/secrets-smoke.mjs reservation-424-backend:amd64

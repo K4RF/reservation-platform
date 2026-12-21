@@ -28,6 +28,7 @@ v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)�
 - [ ] [운영 프로필 계약](../architecture/production-configuration.md)과 [값 없는 입력 예시](../architecture/production-settings.example)를
   기준으로 실제 런타임 계정에서 `java -jar backend.jar --check-production-config`를 통과시킨다.
   (`production` 프로필을 선택하고, 비밀은 별도 환경/읽기 전용 secret tree로 전달.) **형식 검사만으로 서비스 접속이 증명되지 않는다.**
+  [#427 보호 파일 관리](production-secrets.md)의 root:10001/0440 권한, 역할별 읽기 전용 mount, CA-only truststore 및 버전 회전을 확인한다.
 - [ ] MySQL DNS/CA와 `VERIFY_IDENTITY`, DB 앱 DML·별도 Flyway 계정; Redis TLS·전용 ACL과 Refresh TTL·Room 락;
   Kafka TLS/mTLS·기존 Source/DLT 토픽/파티션·Consumer Group 권한을 실제 배포망에서 확인한다. 개발용 주소·인증서 검증 완화로 우회하지 않는다.
   비밀의 배포/회전/폐기 주체를 정하고 `env`, 토큰, 원문 요청/통신 비밀을 앱·프록시·수집 로그에 남기지 않는다.

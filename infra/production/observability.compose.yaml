@@ -1,0 +1,14 @@
+# Opt-in; use together with compose.yaml, without publishing a management port.
+services:
+  backend:
+    environment:
+      RESERVATION_OBSERVABILITY_ENABLED: "true"
+      RESERVATION_OBSERVABILITY_PORT: ${RESERVATION_OBSERVABILITY_PORT:?approved separate loopback port required}
+      RESERVATION_SCRAPE_PASSWORD_FILE: /run/secrets/observability/scrape-password
+    volumes:
+      - type: bind
+        source: ${PRODUCTION_OBSERVABILITY_CONFIG_DIR:?approved dedicated scrape directory required}
+        target: /run/secrets/observability
+        read_only: true
+        bind:
+          create_host_path: false

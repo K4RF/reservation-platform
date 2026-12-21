@@ -22,3 +22,14 @@ src/test/**
 **/*.jks
 **/*.key
 **/*.pem
+**/*.pfx
+**/JWT_SECRET
+**/MYSQL_PASSWORD
+**/REDIS_PASSWORD
+**/GOOGLE_CLIENT_SECRET
+**/KAFKA_KEYSTORE_PASSWORD
+**/MIGRATION_DB_PASSWORD
+**/root-password
+**/scrape-password
+**/grafana-password
+**/users.acl

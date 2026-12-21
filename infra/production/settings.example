@@ -9,10 +9,18 @@ MYSQL_USER=
 REDIS_HOST=
 REDIS_PORT=
 REDIS_USERNAME=
+RESERVATION_KAFKA_ENABLED=true
+RESERVATION_KAFKA_OUTBOX_ENABLED=true
 KAFKA_BOOTSTRAP_SERVERS=
 PRODUCTION_SECRET_DIR=
 PRODUCTION_TLS_DIR=
 PRODUCTION_MEDIA_VOLUME=
 PRODUCTION_DATA_NETWORK=
-# Optional non-secret trust-store path/type options, never passwords or tokens.
-PRODUCTION_JAVA_TLS_OPTIONS=
+# Runtime Compose requires root:10001 protected files and a CA-only JKS at
+# PRODUCTION_TLS_DIR/truststore.jks (public integrity password changeit).
+JWT_ISSUER=reservation-platform
+JWT_ACCESS_TOKEN_EXPIRATION=30m
+JWT_REFRESH_TOKEN_EXPIRATION=14d
+# Only when explicitly using observability.compose.yaml:
+# RESERVATION_OBSERVABILITY_PORT=
+# PRODUCTION_OBSERVABILITY_CONFIG_DIR=

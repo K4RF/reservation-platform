@@ -22,6 +22,11 @@ DB URL·호스트·포트 같은 일반 설정은 배포 환경에 등록한다.
 Docker 이미지 레이어, 배포 로그에 남기지 않는다. `SPRING_APPLICATION_JSON` 및 일반
 Spring/드라이버 저수준 속성 재정의는 배포 계약으로 사용하지 않는다.
 
+[#427 운영 Secret 관리](../operations/production-secrets.md)의 Linux 보호 파일 모드는
+`infra/production/compose.yaml`에서 필수로 사용한다. 실제 런타임 UID/GID, 파일 mode/owner,
+역할별 mount, CA-only truststore 및 값 없는 오류를 시작 전에 검사한다. 승인된 대체 주입 방식은
+기존 환경변수 계약을 사용할 수 있으나 별도의 동등한 접근 통제 검증이 필요하다.
+
 ## 연결과 권한
 
 | 기능 | 입력 이름/조건 | 운영 계약 |
