@@ -50,6 +50,7 @@ class ProductionConfigurationStartupTest {
 			assertThat(env.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
 			assertThat(env.getProperty("spring.sql.init.mode")).isEqualTo("never");
 			assertThat(env.getProperty("management.server.port")).isEqualTo("-1");
+			assertThat(env.getProperty("reservation.production.protected-files")).isEqualTo("false");
 			assertThat(env.getProperty("spring.kafka.listener.auto-startup")).isEqualTo("false");
 			var client = RedissonConfig.clientConfig(env.getRequiredProperty("spring.data.redis.host"),
 					env.getRequiredProperty("spring.data.redis.port", Integer.class),
@@ -158,6 +159,7 @@ class ProductionConfigurationStartupTest {
 				Arguments.of("SPRINGDOC_API_DOCS_ENABLED", "true", "springdoc.api-docs.enabled"),
 				Arguments.of("MEDIA_STORAGE_ROOT", ".local/media", "reservation.media.root"),
 				Arguments.of("RESERVATION_OBSERVABILITY_PORT", "9091", "management.server.port"),
+				Arguments.of("RESERVATION_PRODUCTION_PROTECTED_FILES", "invalid-flag-probe", "reservation.production.protected-files"),
 				Arguments.of("SPRING_CONFIG_IMPORT", "optional:file:unsafe-path-probe.env[.properties]", "spring.config.import"),
 				Arguments.of("SPRING_PROFILES_ACTIVE", "production,isolated", "spring.profiles.active"));
 	}

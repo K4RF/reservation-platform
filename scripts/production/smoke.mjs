@@ -113,10 +113,15 @@ try {
       PUBLIC_ORIGIN: publicOrigin, FRONTEND_PORT: '18080', DB_URL: 'jdbc:mysql://mysql.internal:3306/catalog?sslMode=VERIFY_IDENTITY',
       MYSQL_USER: 'catalog_app', REDIS_HOST: 'redis.internal', REDIS_PORT: '6380', REDIS_USERNAME: 'catalog_app',
       KAFKA_BOOTSTRAP_SERVERS: 'kafka.internal:9093', PRODUCTION_SECRET_DIR: dir, PRODUCTION_TLS_DIR: dir,
-      PRODUCTION_MEDIA_VOLUME: `${project}-plan-media`, PRODUCTION_DATA_NETWORK: `${project}-plan-data`, PRODUCTION_JAVA_TLS_OPTIONS: '',
+      PRODUCTION_MEDIA_VOLUME: `${project}-plan-media`, PRODUCTION_DATA_NETWORK: `${project}-plan-data`,
+      JWT_ACCESS_TOKEN_EXPIRATION: '30m', JWT_REFRESH_TOKEN_EXPIRATION: '14d',
     },
   }))
   assert.equal(plan.services.backend.environment.SPRING_PROFILES_ACTIVE, 'production')
+  assert.equal(plan.services.backend.environment.RESERVATION_PRODUCTION_PROTECTED_FILES, 'true')
+  assert.match(plan.services.backend.environment.JAVA_TOOL_OPTIONS, /trustStore=\/run\/tls\/truststore\.jks/)
+  assert.equal(plan.services.backend.environment.JWT_ACCESS_TOKEN_EXPIRATION, '30m')
+  assert.equal(plan.services.backend.environment.JWT_REFRESH_TOKEN_EXPIRATION, '14d')
   assert.equal(plan.services.backend.platform, 'linux/amd64')
   assert.equal(plan.services.frontend.platform, 'linux/amd64')
   assert.equal(plan.services.backend.environment.OAUTH2_API_ORIGIN, publicOrigin)
@@ -156,6 +161,7 @@ try {
   assert.ok(entries.includes('BOOT-INF/classes/application-production.yaml'))
   assert.ok(entries.some(entry => entry.startsWith('BOOT-INF/lib/')))
   assert.ok(!entries.some(entry => entry.startsWith('BOOT-INF/classes/') && /(?:^|\/)(?:\.env[^/]*|\.local|fixtures?|raw|test-data)(?:\/|$)|(?:Test|Tests)\.class$/i.test(entry)))
+  assert.ok(!entries.some(entry => entry.startsWith('BOOT-INF/classes/') && /(?:^|\/)(?:JWT_SECRET|MYSQL_PASSWORD|REDIS_PASSWORD|GOOGLE_CLIENT_SECRET|KAFKA_KEYSTORE_PASSWORD|MIGRATION_DB_PASSWORD|root-password|scrape-password|grafana-password|users\.acl)$|\.(?:p12|pfx|jks|key|pem)$/i.test(entry)))
   console.log('Boot JAR layout and Media permissions verified')
 
   const address = compose('port', 'frontend', '8080')
