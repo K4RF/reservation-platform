@@ -1,0 +1,101 @@
+# Single-node candidate only. All named volumes and internal network must be
+# provisioned/verified separately; never attach the development stack.
+services:
+  mysql:
+    image: mysql:8.4@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
+    platform: linux/amd64
+    environment:
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD_FILE: /run/reservation/mysql/root-password
+    # Explicit non-secret options: mysqld can ignore world-writable bind-mounted
+    # option files (including some Windows host mounts). TLS must not silently fall back.
+    command:
+      - --require-secure-transport=ON
+      - --ssl-ca=/run/reservation/mysql/ca.pem
+      - --ssl-cert=/run/reservation/mysql/server.pem
+      - --ssl-key=/run/reservation/mysql/server-key.pem
+      - --tls-version=TLSv1.2,TLSv1.3
+      - --mysqlx=OFF
+      - --skip-name-resolve=ON
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - type: bind
+        source: ${PRODUCTION_MYSQL_CONFIG_DIR:?approved MySQL TLS/root directory required}
+        target: /run/reservation/mysql
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      data:
+        aliases: [mysql.reservation.internal]
+    mem_limit: 1536m
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+  redis:
+    image: redis:7.4@sha256:e9b2e45ecd47fbb69b877cf8d045d5cccaaaed52524b6e098b4abe8212994f73
+    platform: linux/amd64
+    command: [redis-server, /etc/redis/reservation.conf]
+    volumes:
+      - redis-data:/data
+      - type: bind
+        source: ./data/redis.conf
+        target: /etc/redis/reservation.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PRODUCTION_REDIS_CONFIG_DIR:?approved Redis TLS/ACL directory required}
+        target: /run/reservation/redis
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      data:
+        aliases: [redis.reservation.internal]
+    mem_limit: 320m
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  kafka:
+    image: apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+    platform: linux/amd64
+    environment:
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+    # Never format or replace an existing broker volume on startup. The
+    # separately approved first bootstrap must explicitly format an empty disk.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test -s /var/lib/kafka/data/meta.properties || { echo 'Kafka storage not initialized; stop and review'; exit 1; }
+        exec /opt/kafka/bin/kafka-server-start.sh /run/reservation/kafka/server.properties
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+      - type: bind
+        source: ${PRODUCTION_KAFKA_CONFIG_DIR:?approved Kafka broker TLS/config directory required}
+        target: /run/reservation/kafka
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      data:
+        aliases: [kafka.reservation.internal]
+    mem_limit: 1024m
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+networks:
+  data:
+    external: true
+    name: ${PRODUCTION_DATA_NETWORK:?approved private data network required}
+
+volumes:
+  mysql-data:
+    external: true
+    name: ${PRODUCTION_MYSQL_VOLUME:?approved persistent MySQL volume required}
+  redis-data:
+    external: true
+    name: ${PRODUCTION_REDIS_VOLUME:?approved persistent Redis volume required}
+  kafka-data:
+    external: true
+    name: ${PRODUCTION_KAFKA_VOLUME:?approved persistent Kafka volume required}
