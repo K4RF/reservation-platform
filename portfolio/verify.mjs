@@ -1,27 +1,28 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import { readFile, readdir } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { assetNames, inspectDeploymentPlan } from './deployment-plan.mjs'
 
-const origin = 'http://127.0.0.1:5095'
+const args = process.argv.slice(2)
+assert.ok(args.length === 0 || (args.length === 1 && args[0] === '--live'), 'Use --live only for the approved public site')
+const live = args[0] === '--live'
 const dist = new URL('./dist/', import.meta.url)
-const hosting = JSON.parse(await readFile(new URL('../firebase.json', import.meta.url), 'utf8')).hosting
-const project = JSON.parse(await readFile(new URL('../.firebaserc', import.meta.url), 'utf8')).projects.default
-const site = 'reservation-platform-portfolio'
+const root = fileURLToPath(new URL('../', import.meta.url))
+const plan = await inspectDeploymentPlan(root)
+const origin = live ? plan.target.origin : 'http://127.0.0.1:5095'
 
-assert.equal(project, site)
-assert.equal(hosting.site, site)
-assert.equal(hosting.public, 'portfolio/dist')
-assert.deepEqual(hosting.rewrites, [
-  { source: '/explore', destination: '/pages/explore.html' },
-  { source: '/stays/tide-house', destination: '/pages/tide-house.html' },
-  { source: '/stays/pine-house', destination: '/pages/pine-house.html' },
-  { source: '/stays/courtyard-stay', destination: '/pages/courtyard-stay.html' },
-])
+if (live) {
+  const insecureOrigin = origin.replace('https:', 'http:')
+  const response = await fetch(insecureOrigin, { redirect: 'manual', signal: AbortSignal.timeout(10000) })
+  assert.ok([301, 302, 307, 308].includes(response.status), 'Expected HTTP to HTTPS redirect')
+  const location = response.headers.get('location')
+  assert.ok(location, 'Missing HTTPS redirect location')
+  assert.equal(new URL(location, insecureOrigin).href, `${origin}/`)
+  console.log('Approved public site redirects HTTP to HTTPS (read-only check).')
+}
 
 async function get(path, status, type) {
-  const response = await fetch(new URL(path, origin), { redirect: 'manual', signal: AbortSignal.timeout(5000) })
+  const response = await fetch(new URL(path, origin), { redirect: 'manual', signal: AbortSignal.timeout(live ? 10000 : 5000) })
   assert.equal(response.status, status, path)
   assert.match(response.headers.get('content-type') ?? '', type, path)
   return response
@@ -46,11 +47,6 @@ for (const [route, [file, heading]] of routes) {
   assert.equal(html, await readFile(new URL(file, dist), 'utf8'), route)
 }
 
-const assetNames = (await readdir(new URL('assets/', dist))).sort()
-assert.deepEqual(assetNames, [
-  'courtyard.webp', 'explore.js', 'home-a1-1600.webp', 'home-a1-800.webp',
-  'pine-house.webp', 'style.css', 'tide-court.webp', 'tide-room.webp',
-])
 for (const name of assetNames) {
   const type = name.endsWith('.webp') ? /image\/webp/ : name.endsWith('.css') ? /text\/css/ : /javascript/
   const response = await get(`/assets/${name}`, 200, type)
@@ -67,19 +63,6 @@ for (const path of invalidPaths) {
   assert.match(await response.text(), /페이지를 찾을 수 없습니다/, path)
 }
 
-const files = [...new Set([...routes.values()].map(([file]) => file)), '404.html', ...assetNames.map((name) => `assets/${name}`)].sort()
-const entries = await readdir(dist, { recursive: true, withFileTypes: true })
-const paths = entries.filter((entry) => !entry.isDirectory()).map((entry) => {
-  assert.ok(entry.isFile(), `Unexpected output entry: ${entry.name}`)
-  return relative(fileURLToPath(dist), join(entry.parentPath, entry.name)).split(sep).join('/')
-}).sort()
-assert.deepEqual(paths, files)
-const manifest = createHash('sha256')
-let totalBytes = 0
-for (const name of files) {
-  const content = await readFile(new URL(name, dist))
-  totalBytes += content.byteLength
-  manifest.update(`${name} ${createHash('sha256').update(content).digest('hex')}\n`)
-}
+assert.deepEqual(await inspectDeploymentPlan(root), plan, 'Deployment plan changed during HTTP verification')
 console.log(`Checked ${routes.size} routes, ${assetNames.length} assets and ${invalidPaths.length} 404 responses.`)
-console.log(`${files.length} deployable files · ${totalBytes} bytes · SHA-256 manifest ${manifest.digest('hex')}`)
+console.log(`${plan.fileCount} deployable files · ${plan.totalBytes} bytes · SHA-256 manifest ${plan.manifestSha256}`)
