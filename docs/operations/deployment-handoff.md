@@ -6,6 +6,9 @@ v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)�
 [공개 포트폴리오 및 로컬 시연의 v1.0.0 최종 검증과 릴리스 인계 (#433)](v1.0.0-release-handoff.md)를 확인한다.
 아래 체크리스트는 전체 예약 시스템을 운영 환경에 공개할 때 적용한다. 운영 환경 구성과 유료 자원 생성은 사용자 승인 이후 진행한다.
 
+[#425 Spark 배포 계획 및 GCP Terraform 후보](gcp-infrastructure.md)는 현재 무료 공개와 실제 운영 인프라의 승인 경계를
+구분한다. 원격 State 초기화·실제 Plan/Apply는 별도 승인 전 수행하지 않는다.
+
 ## 이미지와 배포 입력 — 릴리스 담당자
 
 [#424 운영 이미지 빌드 및 로컬 격리 검증](production-containers.md)을 사용한다. 운영 배포 승인 전에는

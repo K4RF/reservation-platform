@@ -1,0 +1,16 @@
+# Terraform runtime state, local backend settings, plan and crash artifacts.
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfbackend
+**/crash.log
+**/crash.*.log
+**/override.tf
+**/override.tf.json
+**/*_override.tf
+**/*_override.tf.json
+**/*.pem
+**/*.key

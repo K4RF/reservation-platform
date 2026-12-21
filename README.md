@@ -138,7 +138,7 @@ reservation-platform/
 │   ├── api/               # API 오류·요청 계약
 │   └── performance/       # 동시성·조회 전략 비교
 ├── .github/               # Issue/PR 템플릿·Backend/Frontend CI
-├── infra/                 # 격리 통합·모니터링 Compose
+├── infra/                 # 격리 통합·모니터링·운영 Compose 및 GCP IaC 후보
 ├── scripts/               # 격리 Frontend/Backend 통합 실행기
 ├── load-test/             # 전용 환경·시드·k6 Baseline·관측
 ├── docker-compose.yml     # 로컬 MySQL·Redis·Kafka
@@ -410,6 +410,8 @@ v1.0.0은 Firebase Hosting Spark에서 무료 한도 내 [정적 포트폴리오
 
 [운영 Docker 이미지 및 격리 검증 (#424)](docs/operations/production-containers.md)은 로컬 후보 빌드와
 실제 운영 배포의 설정 및 검증 범위를 구분합니다.
+[Spark 배포 계획 및 GCP 인프라 후보 (#425)](docs/operations/gcp-infrastructure.md)는 실제 Cloud 자원 생성 없이
+정적 배포 경계와 Terraform 모의 Plan을 검증합니다.
 
 Frontend는 [승인 시안](docs/ui/approved-design.md)을 기준으로 Home A1·Navy & Ivory,
 사진 중심 Search와 Detail을 구현했습니다. Backend Media 계약과 실제 업로드는 연결되어 있고,
