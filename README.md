@@ -241,6 +241,9 @@ Backend는 기본적으로 `localhost:3307`의 Compose MySQL에 연결합니다.
 서비스 연결 없이 배포 구성을 먼저 확인할 수 있습니다.
 Google 공개 callback, CORS와 관리 접근은 [운영 API 보안 가이드](docs/architecture/production-api-security.md)를 참고하세요.
 
+[운영 Secret 관리 및 교체 (#427)](docs/operations/production-secrets.md)는 실제 런타임 계정의 보호 파일과 인증서 검증,
+역할별 분리 및 배포 전 검증 절차를 설명합니다. Spark 정적 공개는 운영 비밀을 사용하지 않습니다.
+
 ### 4. Backend 실행
 
 별도 터미널에서 실행합니다. 기본 실행에는 MySQL·Redis·Kafka와 환경변수가 필요합니다.

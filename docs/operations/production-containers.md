@@ -79,10 +79,10 @@ HSTS, 남용 제한 및 로그는 #428에서 검증한다. Nginx는 `/api/`와 G
 - 운영 Backend는 `production`, 기본 `validate`, 자동 SQL 초기화 없음으로 실행한다. MySQL 스키마는
   승인된 독립 migration 단계에서 먼저 준비해야 한다. `MYSQL_PASSWORD`, `REDIS_PASSWORD`,
   `KAFKA_KEYSTORE_PASSWORD`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`은
-  UID 10001이 읽을 수 있는 별도 보호 config tree 파일로 제공한다. 읽기 전용 Secret/TLS 디렉터리는
-  존재해야 하며 Compose가 새 경로를 만들지 않는다. TLS 자료 및 비밀의 배포는 #426/#427 대상이다.
-  `PRODUCTION_JAVA_TLS_OPTIONS`는 사설 CA에 필요한 비밀 없는 JVM trust store 경로·종류 설정용이다.
-  상세 입력은 [운영 프로필 계약](../architecture/production-configuration.md)을 따른다.
+  UID/GID 10001이 읽을 수 있는 별도 보호 config tree 파일로 제공한다. 읽기 전용 Secret/TLS 디렉터리는
+  존재해야 하며 Compose가 새 경로를 만들지 않는다. #427부터 Compose는 보호 파일 모드와
+  `/run/tls/truststore.jks`의 공개 CA-only JVM truststore를 고정한다.
+  상세 파일·권한과 교체 절차는 [운영 Secret 관리](production-secrets.md), 일반 입력은 [운영 프로필 계약](../architecture/production-configuration.md)을 따른다.
 - Media 외부 볼륨도 사전에 준비하며 UID/GID 10001의 쓰기 권한과 DB 짝 복원을 먼저 검증한다.
   root filesystem은 읽기 전용, capability는 모두 제거하고 권한 상승을 금지한다. `/tmp`의 파일은
   영속 데이터로 취급하지 않는다. 두 앱의 메모리 한도 합계 1,664 MiB는 관측/DB/Redis/Kafka/OS를

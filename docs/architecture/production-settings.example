@@ -1,6 +1,8 @@
 # Deployment tool input only. The application does not import this file.
 # Supply variables or /run/secrets/reservation/<KEY> files; never fill in Git.
 SPRING_PROFILES_ACTIVE=production
+# Mandatory in the shipped Linux production Compose, optional for approved alternative injection.
+RESERVATION_PRODUCTION_PROTECTED_FILES=true
 DB_URL=
 MYSQL_USER=
 MYSQL_PASSWORD=
@@ -14,6 +16,7 @@ KAFKA_BOOTSTRAP_SERVERS=
 KAFKA_KEYSTORE_LOCATION=
 KAFKA_KEYSTORE_PASSWORD=
 JWT_SECRET=
+JWT_ISSUER=reservation-platform
 JWT_ACCESS_TOKEN_EXPIRATION=30m
 JWT_REFRESH_TOKEN_EXPIRATION=14d
 GOOGLE_CLIENT_ID=
@@ -22,3 +25,5 @@ OAUTH2_FRONTEND_BASE_URL=
 OAUTH2_API_ORIGIN=
 MEDIA_STORAGE_ROOT=
 RESERVATION_OBSERVABILITY_ENABLED=false
+RESERVATION_OBSERVABILITY_PORT=
+RESERVATION_SCRAPE_PASSWORD_FILE=
