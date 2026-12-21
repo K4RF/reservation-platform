@@ -66,6 +66,8 @@ springdoc:
     enabled: false
 
 reservation:
+  production:
+    protected-files: ${RESERVATION_PRODUCTION_PROTECTED_FILES:false}
   security:
     production-boundary: true
   media:

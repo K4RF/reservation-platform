@@ -98,6 +98,7 @@ public final class ProductionConfigurationCheck implements EnvironmentPostProces
 		check.identity();
 		check.media();
 		check.management();
+		if (check.flag(ProtectedProductionSecrets.ENABLED)) ProtectedProductionSecrets.validate(environment);
 	}
 
 	private void database() {
@@ -181,6 +182,11 @@ public final class ProductionConfigurationCheck implements EnvironmentPostProces
 							&& keyPassword.equals(client.get("ssl.key.password"))
 							&& !client.containsKey("ssl.engine.factory.class"),
 					"spring.kafka", "use the common brokers and verified mTLS; remove per-client overrides");
+			if (flag(ProtectedProductionSecrets.ENABLED)) {
+				require(!client.containsKey("ssl.truststore.location") && !client.containsKey("ssl.truststore.certificates")
+							&& !client.containsKey("ssl.truststore.password"), "spring.kafka",
+						"use the protected JVM truststore, not per-client trust material");
+			}
 		}
 	}
 
