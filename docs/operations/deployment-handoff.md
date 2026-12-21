@@ -31,6 +31,7 @@ v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)�
 - [ ] MySQL DNS/CA와 `VERIFY_IDENTITY`, DB 앱 DML·별도 Flyway 계정; Redis TLS·전용 ACL과 Refresh TTL·Room 락;
   Kafka TLS/mTLS·기존 Source/DLT 토픽/파티션·Consumer Group 권한을 실제 배포망에서 확인한다. 개발용 주소·인증서 검증 완화로 우회하지 않는다.
   비밀의 배포/회전/폐기 주체를 정하고 `env`, 토큰, 원문 요청/통신 비밀을 앱·프록시·수집 로그에 남기지 않는다.
+  [#426 데이터 서비스 후보와 격리 검증](production-data-infrastructure.md)을 참고하되 실제 암호화 디스크·DNS/CA·비용 승인은 별도로 확인한다.
 - [ ] [운영 API 보안](../architecture/production-api-security.md)에 따라 익명/USER/ADMIN·예약 소유권과 업로드 제한을 점검한다.
   실제 HTTPS/HSTS, 신뢰 프록시·전달 헤더 제거, 허용 Origin, Google 등록 redirect/session/state와 승인된 테스트 계정 왕복을 확인한다.
   개발 Swagger, Actuator/Prometheus, Grafana는 공개 진입점에서 노출되지 않아야 한다. 로그인·가입·토큰·Google 경로의 남용 제한과 429를 확인한다.

@@ -38,6 +38,9 @@ DNS는 로컬호스트, IP 리터럴, Compose 단일 서비스 이름, 개발 �
 Redis, Kafka 서버 인증에 필요한 CA는 런타임 JVM이 신뢰해야 한다(사설 CA는 배포 시 JVM
 trust store에 제공). 런타임에서 인증서 검증을 완화해 연결을 복구하지 않는다.
 
+[#426 데이터 인프라 후보](../operations/production-data-infrastructure.md)는 사설 CA, 별도 권한,
+private network, 영속 볼륨과 실제 운영 프로필의 격리 연결 검증 방법을 설명한다.
+
 - MySQL: [#376 Flyway 절차](../erd/schema-migration.md)의 **별도** Migration 계정으로
   먼저 배포 대상 스키마를 검사/업그레이드한다. 애플리케이션에는 DDL이나
   `flyway_schema_history` 변경 권한을 주지 않는다. 관리형 DB의 TLS URL을 Migration

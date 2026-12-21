@@ -413,6 +413,9 @@ v1.0.0은 Firebase Hosting Spark에서 무료 한도 내 [정적 포트폴리오
 [Spark 배포 계획 및 GCP 인프라 후보 (#425)](docs/operations/gcp-infrastructure.md)는 실제 Cloud 자원 생성 없이
 정적 배포 경계와 Terraform 모의 Plan을 검증합니다.
 
+[MySQL·Redis·Kafka 운영 데이터 인프라 후보 (#426)](docs/operations/production-data-infrastructure.md)는
+TLS/권한 분리, 영속 볼륨 및 격리 검증 절차를 제공하며 실제 Cloud 구성은 별도 승인 대상입니다.
+
 Frontend는 [승인 시안](docs/ui/approved-design.md)을 기준으로 Home A1·Navy & Ivory,
 사진 중심 Search와 Detail을 구현했습니다. Backend Media 계약과 실제 업로드는 연결되어 있고,
 f0.6.0에서 실기기·외부 인증·서비스 자산과 최종 사용자 UX를 별도로 검수합니다.
