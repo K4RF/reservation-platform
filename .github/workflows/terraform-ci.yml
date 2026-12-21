@@ -1,0 +1,41 @@
+name: Terraform CI
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'infra/gcp/**'
+      - '.github/workflows/terraform-ci.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'infra/gcp/**'
+      - '.github/workflows/terraform-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-candidate:
+    name: Terraform Format, Validate and Mock Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/gcp/candidate
+    env:
+      TF_IN_AUTOMATION: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+      - name: Verify formatting
+        run: terraform fmt -check -recursive
+      - name: Initialize locked provider only (no GCS backend)
+        run: terraform init -backend=false -lockfile=readonly -input=false
+      - name: Validate candidate
+        run: terraform validate -no-color
+      - name: Exercise mocked plans only (no cloud credentials)
+        run: terraform test -no-color
