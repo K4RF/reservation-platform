@@ -1,0 +1,6 @@
+-- DBA only, after the approved schema exists. Replace the placeholders using protected input.
+CREATE USER 'reservation_migrator'@'%' IDENTIFIED BY '{{MIGRATION_PASSWORD}}' REQUIRE SSL;
+CREATE USER 'reservation_app'@'%' IDENTIFIED BY '{{APP_PASSWORD}}' REQUIRE SSL;
+GRANT SELECT, CREATE, ALTER, INDEX, REFERENCES ON `{{SCHEMA}}`.* TO 'reservation_migrator'@'%';
+-- CREATE allows the history-specific grant before Flyway creates that table.
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON `{{SCHEMA}}`.`flyway_schema_history` TO 'reservation_migrator'@'%';

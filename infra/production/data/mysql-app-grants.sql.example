@@ -1,0 +1,20 @@
+-- DBA only, after approved V6 migration. No schema-wide DML and no history grants.
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`accommodations` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`media_file_cleanup` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`members` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`processed_reservation_events` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`reservation_outbox_events` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`accommodation_amenities` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`accommodation_booking_policies` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`accommodation_cancellation_policies` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`rooms` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`social_accounts` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`cancellation_policy_fee_rules` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`catalog_media` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`reservations` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`room_amenities` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`room_daily_prices` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`room_inventories` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`reservation_cancellation_fee_snapshots` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`reservation_nights` TO 'reservation_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `{{SCHEMA}}`.`reservation_creation_claims` TO 'reservation_app'@'%';

@@ -1,0 +1,42 @@
+name: Production Data Infrastructure CI
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'backend/**'
+      - 'infra/production/data/**'
+      - 'infra/production/data.compose.yaml'
+      - 'infra/production/data.settings.example'
+      - 'scripts/production/data-*.mjs'
+      - '.github/workflows/data-infrastructure-ci.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'backend/**'
+      - 'infra/production/data/**'
+      - 'infra/production/data.compose.yaml'
+      - 'infra/production/data.settings.example'
+      - 'scripts/production/data-*.mjs'
+      - '.github/workflows/data-infrastructure-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  secure-data-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.19.0'
+      - name: Build candidate Backend (no registry push)
+        run: docker build --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" -t reservation-426-backend:amd64 backend
+      - name: Verify isolated TLS, roles, migrations and durable restart
+        run: node scripts/production/data-smoke.mjs "$GITHUB_SHA"
