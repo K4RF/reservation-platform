@@ -14,6 +14,11 @@ $env:XDG_CONFIG_HOME = Join-Path (Get-Location) '.local\firebase-cli-425-emulato
 
 브라우저에서 `http://127.0.0.1:5095/`를 연다. 다른 터미널에서 `node portfolio/verify.mjs`로 HTTP 응답과 산출물 해시를 검사한다. 에뮬레이터는 loopback의 Hosting만 제공하며 `demo-` 프로젝트 ID를 쓴다. 검수 뒤 종료는 Ctrl+C다. [Hosting 에뮬레이터](https://firebase.google.com/docs/emulator-suite/connect_hosting)
 
+#425 배포 계획은 깨끗한 커밋에서 `node portfolio/deployment-plan.mjs`로 새로 빌드하고 대상·설정·파일 hash를 출력한다.
+`--expect-manifest <sha256>`으로 기존 릴리스와 대조하며 실제 Hosting 배포를 실행하지 않는다.
+공개 사이트를 다시 확인할 때만 `node portfolio/verify.mjs --live`로 승인된 기본 HTTPS 주소의 GET을 검증한다.
+[승인 경계 및 배포 인계](gcp-infrastructure.md)
+
 ## 공개 구성과 검증
 
 - Home A1의 사진과 Navy & Ivory 팔레트를 사용한다. 검색은 가상 숙소의 여행지와 객실 정원을 비교한다. 상세는 소개·사진·객실 정보와 로컬 시연 가이드를 제공한다. 날짜별 실재고, 요금, 로그인과 예약 폼은 전체 시스템 로컬 시연에 있다.
