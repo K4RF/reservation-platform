@@ -1,0 +1,96 @@
+# Standalone Linux host ingress candidate. Render with render-edge.mjs; never
+# include this file verbatim or start it before domain/certificate approval.
+user nginx;
+worker_processes 1;
+pid /run/reservation-edge/nginx.pid;
+error_log /dev/stderr crit;
+events { worker_connections 1024; }
+
+http {
+    server_tokens off;
+    access_log off;
+    client_body_temp_path /run/reservation-edge/client;
+    proxy_temp_path /run/reservation-edge/proxy;
+    fastcgi_temp_path /run/reservation-edge/fastcgi;
+    uwsgi_temp_path /run/reservation-edge/uwsgi;
+    scgi_temp_path /run/reservation-edge/scgi;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    ssl_session_cache shared:TLS:10m;
+
+    # No real_ip or proxy_protocol: this is the direct Internet-facing peer.
+    # Use normalized URI, not query values or caller-supplied forwarded headers.
+    map $uri $auth_limit_key {
+        default "";
+        ~*^/(?:api/v1/(?:auth|members)|oauth2/authorization|login/oauth2)(?:/|$) $binary_remote_addr;
+    }
+    limit_req_zone $auth_limit_key zone=reservation_auth:10m rate=30r/m;
+    limit_req_log_level notice;
+    limit_req_status 429;
+
+    server {
+        listen @@HTTP_PORT@@ default_server;
+        server_name _;
+        return 421;
+    }
+    server {
+        listen @@HTTP_PORT@@;
+        server_name @@HOST@@;
+        # Do not accept/replay credential writes or reflect OAuth query values over HTTP.
+        if ($request_method !~ ^(GET|HEAD)$) { return 400; }
+        if ($auth_limit_key != "") { return 400; }
+        return 308 https://@@HOST@@$request_uri;
+    }
+    server {
+        listen @@HTTPS_PORT@@ ssl default_server;
+        server_name _;
+        ssl_reject_handshake on;
+        return 421;
+    }
+    server {
+        listen @@HTTPS_PORT@@ ssl;
+        server_name @@HOST@@;
+        ssl_certificate /run/tls/fullchain.pem;
+        ssl_certificate_key /run/tls/privkey.pem;
+        if ($host != @@HOST@@) { return 421; }
+        # No supported route uses path matrix parameters or a second decoding pass.
+        if ($uri ~ "[;%]") { return 400; }
+        client_max_body_size 11m;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        limit_req zone=reservation_auth burst=12 nodelay;
+        error_page 429 = @rate_limited;
+
+        location @rate_limited {
+            internal;
+            default_type application/json;
+            add_header Strict-Transport-Security "max-age=31536000" always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy no-referrer always;
+            add_header Retry-After 2 always;
+            add_header Cache-Control no-store always;
+            return 429 '{"status":429,"code":"EDGE_RATE_LIMITED","message":"Too many requests"}';
+        }
+
+        location ~* ^/(actuator|swagger-ui|v3/api-docs|webjars|grafana|prometheus|healthz)(/|\.|$) { return 404; }
+        location / {
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host @@HOST@@;
+            proxy_set_header Forwarded "";
+            proxy_set_header X-Forwarded-For "";
+            proxy_set_header X-Forwarded-Host "";
+            proxy_set_header X-Forwarded-Proto "";
+            proxy_set_header X-Forwarded-Port "";
+            proxy_set_header X-Forwarded-Prefix "";
+            proxy_set_header X-Real-IP "";
+            proxy_hide_header Strict-Transport-Security;
+            proxy_redirect off;
+            proxy_next_upstream off;
+            proxy_connect_timeout 5s;
+            proxy_read_timeout 60s;
+            proxy_pass http://@@UPSTREAM@@;
+        }
+    }
+}

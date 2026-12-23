@@ -244,6 +244,8 @@ Google 공개 callback, CORS와 관리 접근은 [운영 API 보안 가이드](d
 [운영 Secret 관리 및 교체 (#427)](docs/operations/production-secrets.md)는 실제 런타임 계정의 보호 파일과 인증서 검증,
 역할별 분리 및 배포 전 검증 절차를 설명합니다. Spark 정적 공개는 운영 비밀을 사용하지 않습니다.
 
+[공개 HTTPS 및 Google OAuth 연결 (#428)](docs/operations/production-https-oauth.md)은 현재 정적 공개의 검증과 승인 후 동적 HTTPS ingress 구성을 구분합니다.
+
 ### 4. Backend 실행
 
 별도 터미널에서 실행합니다. 기본 실행에는 MySQL·Redis·Kafka와 환경변수가 필요합니다.

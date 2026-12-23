@@ -44,6 +44,8 @@ services:
       JWT_SECRET: ${SMOKE_JWT_SECRET:?ephemeral test key required}
       GOOGLE_CLIENT_ID: isolated-client
       GOOGLE_CLIENT_SECRET: isolated-client-secret
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_REDIRECT_URI: ${SMOKE_PUBLIC_ORIGIN:?synthetic HTTPS origin required}/login/oauth2/code/google
+      OAUTH2_FRONTEND_BASE_URL: ${SMOKE_PUBLIC_ORIGIN:?synthetic HTTPS origin required}
       RESERVATION_KAFKA_ENABLED: "false"
       RESERVATION_KAFKA_OUTBOX_ENABLED: "false"
       MEDIA_STORAGE_ROOT: /var/lib/reservation/media
