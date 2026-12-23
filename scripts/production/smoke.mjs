@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, chmodSync, writeFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { verifyHttpsEdge } from './edge-smoke.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const arch = process.argv[2] ?? 'amd64'
@@ -23,6 +24,7 @@ const env = {
   SMOKE_BACKEND_START_PERIOD: arch === 'arm64' ? '360s' : '120s',
   SMOKE_BACKEND_IMAGE: images.backend,
   SMOKE_FRONTEND_IMAGE: images.frontend,
+  SMOKE_PUBLIC_ORIGIN: publicOrigin,
   SMOKE_DB_PASSWORD: random(),
   SMOKE_ROOT_PASSWORD: random(),
   SMOKE_JWT_SECRET: randomBytes(32).toString('base64'),
@@ -206,6 +208,7 @@ try {
   assert.ok(!new URL(provider.headers.get('location')).searchParams.get('redirect_uri').includes('untrusted.invalid'))
   // Do not follow a Google redirect or use any external account.
   console.log('SPA direct routes, assets/404, MySQL signup/login, Redis reissue/logout, API authorization and OAuth proxy redirect verified')
+  if (arch === 'amd64') await verifyHttpsEdge({ root, dir, project, images, arch, publicOrigin, account, env })
 } finally {
   // Only this random project and its volumes; never the user's development stack.
   const cleanup = command('docker', [...base, 'down', '--volumes', '--remove-orphans'], { stdio: 'inherit' })
