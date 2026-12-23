@@ -5,6 +5,7 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
+import { auditStaticRights } from './rights-audit.mjs'
 
 export const site = 'reservation-platform-portfolio'
 export const emulatorProject = `demo-${site}`
@@ -108,6 +109,13 @@ function git(root, args) {
   return result.stdout.trim()
 }
 
+// Release callers use the approved variant; the structural inspector above
+// remains useful for synthetic routing tests without pretending they are public.
+export async function inspectApprovedDeploymentPlan(repository) {
+  const plan = await inspectDeploymentPlan(repository)
+  return { ...plan, catalogRights: await auditStaticRights(repository, plan) }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const args = process.argv.slice(2)
@@ -121,7 +129,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   assert.equal(build.status, 0, 'Static portfolio build failed')
   assert.equal(git(root, ['status', '--porcelain', '--untracked-files=all', '--', ...inputs]), '', 'Portfolio inputs changed during the build')
   assert.equal(git(root, ['rev-parse', 'HEAD']), revision, 'Git revision changed during the build')
-  const plan = await inspectDeploymentPlan(root)
+  const plan = await inspectApprovedDeploymentPlan(root)
   if (args.length) assert.equal(plan.manifestSha256, args[1], 'Expected release manifest does not match')
   console.log(JSON.stringify({ revision, ...plan }, null, 2))
 }

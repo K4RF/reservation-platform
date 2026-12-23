@@ -15,6 +15,9 @@ on:
       - "scripts/catalog/**"
       - "scripts/media/**"
       - "scripts/integration/**"
+      - "portfolio/catalog-snapshot.mjs"
+      - "portfolio/catalog-rights.json"
+      - "portfolio/rights-audit.mjs"
       - "infra/observability/**"
       - ".github/workflows/backend-ci.yml"
 
@@ -72,6 +75,10 @@ jobs:
         working-directory: .
         run: node scripts/integration/run.mjs --catalog-import
 
+      - name: Verify fictional portfolio dataset and same DB/Media restore on an isolated stack
+        working-directory: .
+        run: node scripts/integration/run.mjs --catalog-portfolio-demo
+
   isolated-runner:
     name: Isolated Runner Tests
     runs-on: ubuntu-latest
@@ -93,9 +100,10 @@ jobs:
           node --check scripts/integration/media-relocation.mjs
           node --check scripts/integration/backup-restore.mjs
           node --check scripts/integration/catalog-import.mjs
+          node --check scripts/integration/catalog-portfolio-demo.mjs
           node --check scripts/integration/catalog-demo.mjs
           node --check scripts/integration/catalog-release-rehearsal.mjs
-          node --test load-test/*.test.mjs scripts/catalog/*.test.mjs scripts/media/*.test.mjs scripts/integration/backup-evidence.test.mjs
+          node --test load-test/*.test.mjs scripts/catalog/*.test.mjs scripts/media/*.test.mjs scripts/integration/backup-evidence.test.mjs scripts/integration/catalog-portfolio-demo.test.mjs
 
       - name: Evaluate dashboard and alert PromQL fixtures
         run: |

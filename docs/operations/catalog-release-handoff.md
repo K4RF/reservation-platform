@@ -11,6 +11,9 @@ TourAPI 제한 Raw는 `live-pilot`로 배포 불가이고 기존 정규화는 �
 [#400](https://github.com/K4RF/reservation-platform/issues/400)에 넘기는 자료는 아래 격리 검증 영수증이다.
 이를 배포 승인이나 배포용 입력으로 사용하지 않는다.
 
+[#430 자체 제작 공개 Dataset 및 동일 V6/Media 복원 리허설](production-catalog-dataset.md)은 현재 승인된 Spark snapshot에 한정하며,
+이 파일럿의 배포 불가 및 실제 권리 승인 경계를 변경하지 않는다.
+
 ## 실제 텍스트 파일럿 적용과 복원
 
 Java 21과 로컬 Docker로 실행한다. 명령의 ID는 승인된 `.local/catalog-liteapi-pilot/` 아래 폴더명으로 바꾼다.

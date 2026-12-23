@@ -4,7 +4,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises'
 import { appendFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { inspectDeploymentPlan } from '../../portfolio/deployment-plan.mjs'
+import { inspectApprovedDeploymentPlan } from '../../portfolio/deployment-plan.mjs'
 
 export const repository = 'K4RF/reservation-platform'
 export const repositoryId = '1319113972'
@@ -112,7 +112,7 @@ export async function verifyStaticArtifact(root, artifact, revision, expectedMan
   assert.ok((await lstat(artifact)).isDirectory(), 'Artifact root must be a directory')
   assert.deepEqual((await readdir(artifact)).sort(), ['dist', 'plan.json'])
   const plan = JSON.parse(await regular(join(artifact, 'plan.json')))
-  const local = await inspectDeploymentPlan(root)
+  const local = await inspectApprovedDeploymentPlan(root)
   assert.deepEqual(plan, { revision, ...local }, 'Candidate plan must equal the freshly rebuilt exact source')
   assert.equal(plan.manifestSha256, expectedManifest, 'Candidate manifest differs from explicit approval')
   assert.deepEqual(await walk(join(artifact, 'dist')), local.files.map(file => file.path).sort())

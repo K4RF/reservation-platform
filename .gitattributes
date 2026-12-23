@@ -3,4 +3,5 @@
 /portfolio/*.css text eol=lf
 /portfolio/*.js text eol=lf
 /portfolio/*.mjs text eol=lf
+/portfolio/*.json text eol=lf
 /portfolio/assets/*.webp binary

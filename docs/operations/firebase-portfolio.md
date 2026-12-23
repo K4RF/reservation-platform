@@ -44,6 +44,8 @@ $env:XDG_CONFIG_HOME = Join-Path (Get-Location) '.local\firebase-cli-425-emulato
 
 ## 이미지 출처
 
+[#430 공개 Dataset 및 권리 원장](production-catalog-dataset.md)으로 기존 스냅샷의 바이트/생성 출처와 적용 범위를 검증한다.
+
 기존 Home A1 WebP 두 크기는 [브랜드 Hero 출처](../../frontend/src/assets/brand/README.md)에 기록된 장식용 자산이다. 나머지 네 사진은 #425에서 내장 ImageGen으로 만든 가상 공간이며, FFmpeg로 구도 변경 없이 1200×800 WebP로 인코딩했다. 공개 자산 및 데이터 검토는 [#430](https://github.com/K4RF/reservation-platform/issues/430)에서 진행한다.
 
 - `portfolio/assets/tide-court.webp` · `exec-c064278f-97df-4cdc-a9c2-da2fa04935fd`

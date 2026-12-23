@@ -32,6 +32,9 @@ const recovery = process.argv.slice(2).includes("--recovery");
 const locations = process.argv.slice(2).includes("--locations");
 const mediaRelocation = process.argv.slice(2).includes("--media-relocation");
 const backupRestore = process.argv.slice(2).includes("--backup-restore");
+const portfolioDemo = process.argv
+  .slice(2)
+  .includes("--catalog-portfolio-demo");
 const pilotArg = process.argv
   .slice(2)
   .find((arg) =>
@@ -49,7 +52,7 @@ const demoMediaArg = process.argv
   );
 const catalogImport =
   process.argv.slice(2).includes("--catalog-import") ||
-  Boolean(pilotArg || benchmarkArg || demoMediaArg);
+  Boolean(pilotArg || benchmarkArg || demoMediaArg || portfolioDemo);
 const allowedArgs = new Set([
   "--hold",
   "--auth",
@@ -61,6 +64,7 @@ const allowedArgs = new Set([
   "--media-relocation",
   "--backup-restore",
   "--catalog-import",
+  "--catalog-portfolio-demo",
   ...(pilotArg ? [pilotArg] : []),
   ...(benchmarkArg ? [benchmarkArg] : []),
   ...(demoMediaArg ? [demoMediaArg] : []),
@@ -272,7 +276,7 @@ let passed = false;
 try {
   if (process.argv.slice(2).some((arg) => !allowedArgs.has(arg)))
     throw new Error(
-      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import | --catalog-liteapi-pilot=pilot-XXXXXX | --catalog-liteapi-verify=pilot-XXXXXX | --catalog-liteapi-performance=liteapi-backup-XXXXXX | --catalog-demo-media=liteapi-backup-XXXXXX [--hold]",
+      "Usage: node scripts/integration/run.mjs [--auth] [--booking] [--management] [--admin] [--recovery] [--locations] [--hold] | --media-relocation | --backup-restore | --catalog-import | --catalog-portfolio-demo | --catalog-liteapi-pilot=pilot-XXXXXX | --catalog-liteapi-verify=pilot-XXXXXX | --catalog-liteapi-performance=liteapi-backup-XXXXXX | --catalog-demo-media=liteapi-backup-XXXXXX [--hold]",
     );
   if (
     (mediaRelocation || backupRestore || catalogImport) &&
@@ -494,7 +498,7 @@ try {
   const newRestoreEnvironment = (slot) => {
     if (
       currentBackend ||
-      !["early", "late", "liteapi"].includes(slot) ||
+      !["early", "late", "liteapi", "portfolio430"].includes(slot) ||
       projects.has(`${project}-${slot}`)
     )
       throw new Error("Expected stopped Backend and fresh restore namespace");
@@ -653,6 +657,29 @@ try {
           runCatalogCommand("CatalogDemoCli", args, token, target),
         scratch,
         independent: pilotArg.startsWith("--catalog-liteapi-verify="),
+      });
+    } else if (portfolioDemo) {
+      const { verifyPortfolioDemo } =
+        await import("./catalog-portfolio-demo.mjs");
+      await verifyPortfolioDemo({
+        sql,
+        compose,
+        schema,
+        local,
+        scratch,
+        mediaRoot,
+        apiOrigin,
+        startBackend,
+        stopBackend,
+        newRestoreEnvironment,
+        seedGuard: () =>
+          sql(
+            `INSERT INTO catalog_import_guard (id, fixture_token) VALUES (1,'${token}');`,
+          ),
+        cli: (args, target) =>
+          runCatalogCommand("CatalogImportCli", args, token, target),
+        demo: (args, target) =>
+          runCatalogCommand("CatalogDemoCli", args, token, target),
       });
     } else {
       const { verifyCatalogImport } = await import("./catalog-import.mjs");
