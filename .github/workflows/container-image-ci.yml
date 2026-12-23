@@ -35,6 +35,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24.19.0'
+      - name: Verify ingress rendering guards
+        run: node --test scripts/production/render-edge.test.mjs
       - name: Build candidate images (no registry push)
         run: |
           docker build --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" -t reservation-424-backend:amd64 backend
