@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { assetNames, inspectDeploymentPlan } from './deployment-plan.mjs'
+import { assetNames, inspectApprovedDeploymentPlan } from './deployment-plan.mjs'
 
 const args = process.argv.slice(2)
 assert.ok(args.length === 0 || (args.length === 1 && args[0] === '--live'), 'Use --live only for the approved public site')
 const live = args[0] === '--live'
 const dist = new URL('./dist/', import.meta.url)
 const root = fileURLToPath(new URL('../', import.meta.url))
-const plan = await inspectDeploymentPlan(root)
+const plan = await inspectApprovedDeploymentPlan(root)
+const rights = plan.catalogRights
 const origin = live ? plan.target.origin : 'http://127.0.0.1:5095'
 
 if (live) {
@@ -73,6 +74,7 @@ for (const path of invalidPaths) {
   assert.match(await response.text(), /페이지를 찾을 수 없습니다/, path)
 }
 
-assert.deepEqual(await inspectDeploymentPlan(root), plan, 'Deployment plan changed during HTTP verification')
+assert.deepEqual(await inspectApprovedDeploymentPlan(root), plan, 'Deployment plan or rights evidence changed during HTTP verification')
 console.log(`Checked ${routes.size} routes, ${assetNames.length} assets and ${invalidPaths.length} 404 responses.`)
+console.log(`Rights: ${rights.fictionalStays} fictional stays · ${rights.photoFiles} reviewed AI files · existing static release only (${rights.rightsSha256}).`)
 console.log(`${plan.fileCount} deployable files · ${plan.totalBytes} bytes · SHA-256 manifest ${plan.manifestSha256}`)

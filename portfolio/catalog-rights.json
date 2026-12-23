@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "datasetId": "reservation-fictional-portfolio-v1",
+  "classification": "self-authored-fictional-static",
+  "approvedScope": "existing-static-release-only",
+  "approvedRelease": "1797522376532000",
+  "approvedHostingVersion": "4e146fa9ce259bc3",
+  "approvalBasis": "docs/operations/firebase-portfolio.md#첫-공개-기록-432",
+  "manifestSha256": "c573d4ea24296714e96a00093e31bbb982e5e2ff2ad4607631c7825cafcf93e9",
+  "snapshotSha256": "bc1919ed40ac25722653b20bf20a6bee47d7c6a4ab561a378d531fc408b22792",
+  "textSource": "portfolio/catalog-snapshot.mjs",
+  "textOwner": "Reservation Platform project-authored fictional copy",
+  "publicNotice": "가상 숙소 · AI 생성 이미지 · 실예약을 받지 않는 포트폴리오",
+  "retentionPolicy": "Keep the reviewed static revision and prior release reference; stop display and reassess on withdrawal or changed bytes.",
+  "dynamicPublishable": false,
+  "externalProviders": { "liteapi": "blocked", "tourapi": "blocked" },
+  "assets": [
+    { "file": "home-a1-800.webp", "source": "frontend/src/assets/brand/home-a1-800.webp", "owner": "decorative-hero", "generationId": "exec-de9d8c38-b052-441e-a1bc-2c77d3e7f98b", "sha256": "e3db05250b0bafeb88173b017ca1e52ff3cb931802ae81ab6188e13116a517c3", "attribution": "AI-generated brand decoration", "scope": "existing-static-release-only", "license": "not-claimed" },
+    { "file": "home-a1-1600.webp", "source": "frontend/src/assets/brand/home-a1-1600.webp", "owner": "decorative-hero", "generationId": "exec-de9d8c38-b052-441e-a1bc-2c77d3e7f98b", "sha256": "c07fa2cacdcad5d07d2d302f4ed32384f95db3577fb1d26b1e50c43b54e5e69b", "attribution": "AI-generated brand decoration", "scope": "existing-static-release-only", "license": "not-claimed" },
+    { "file": "tide-court.webp", "source": "portfolio/assets/tide-court.webp", "owner": "tide-house:stay", "generationId": "exec-c064278f-97df-4cdc-a9c2-da2fa04935fd", "sha256": "0ceb4ea3cd9ffe09ea2c1265481ea83b8c361eaef3c9b1b1993a6d003744e787", "attribution": "AI-generated fictional stay", "scope": "existing-static-release-only", "license": "not-claimed" },
+    { "file": "tide-room.webp", "source": "portfolio/assets/tide-room.webp", "owner": "tide-house:room", "generationId": "exec-bb3e6c23-879f-474a-b69f-e0826b4906b2", "sha256": "fb598f5f0fcaa2e5eddca86962c427e6299d717946c978df66659cf1ec9426cc", "attribution": "AI-generated fictional room", "scope": "existing-static-release-only", "license": "not-claimed" },
+    { "file": "pine-house.webp", "source": "portfolio/assets/pine-house.webp", "owner": "pine-house:stay", "generationId": "exec-05dee33b-49fe-4f65-a52e-ca6e34c47d09", "sha256": "289699f3993897353e1ee4e71beef7abcd1cbfac40e7e1656f9658b093d8cb51", "attribution": "AI-generated fictional stay", "scope": "existing-static-release-only", "license": "not-claimed" },
+    { "file": "courtyard.webp", "source": "portfolio/assets/courtyard.webp", "owner": "courtyard-stay:stay", "generationId": "exec-ee868a4e-377a-450e-bcf7-c75381f63a53", "sha256": "efde2d0deb5e344b2611ee991099e42b7b306820cb17f917e1664586db05a8f3", "attribution": "AI-generated fictional stay", "scope": "existing-static-release-only", "license": "not-claimed" }
+  ]
+}
