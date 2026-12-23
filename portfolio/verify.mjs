@@ -44,6 +44,14 @@ for (const [route, [file, heading]] of routes) {
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
   const html = await response.text()
   assert.match(html, heading, route)
+  assert.match(html, /가상 숙소 · AI 생성 이미지 · 실예약을 받지 않는 포트폴리오/, route)
+  for (const form of html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+    assert.match(form[1], /\baction="\/explore"/i, route)
+    assert.match(form[1], /\bmethod="get"/i, route)
+    assert.deepEqual([...form[2].matchAll(/\bname="([^"]+)"/gi)].map(match => match[1]).sort(), ['city', 'guests'], route)
+    assert.doesNotMatch(form[2], /<(?:input|textarea)\b/i, route)
+  }
+  for (const script of html.matchAll(/<script\b([^>]*)>/gi)) assert.match(script[1], /\bsrc="\/assets\/explore\.js"/, route)
   assert.equal(html, await readFile(new URL(file, dist), 'utf8'), route)
 }
 
@@ -57,6 +65,8 @@ for (const name of assetNames) {
 const invalidPaths = [
   '/stays/unknown', '/unknown', '/assets/missing.webp', '/api/v1/accommodations',
   '/api/v1/reservations', '/login', '/oauth2/authorization/google', '/admin', '/firebase.json', '/.env',
+  '/api/v1/auth/login', '/api/v1/auth/reissue', '/api/v1/members', '/api/v1/auth/oauth2/google/start',
+  '/login/oauth2/code/google', '/oauth2/callback', '/actuator/health', '/swagger-ui.html',
 ]
 for (const path of invalidPaths) {
   const response = await get(path, 404, /text\/html/)
