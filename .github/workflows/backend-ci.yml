@@ -1,6 +1,7 @@
 name: Backend CI
 
 on:
+  workflow_call:
   pull_request:
     branches:
       - develop
@@ -16,6 +17,9 @@ on:
       - "scripts/integration/**"
       - "infra/observability/**"
       - ".github/workflows/backend-ci.yml"
+
+permissions:
+  contents: read
 
 jobs:
   build:

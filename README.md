@@ -415,6 +415,8 @@ v1.0.0은 Firebase Hosting Spark에서 무료 한도 내 [정적 포트폴리오
 
 [운영 Docker 이미지 및 격리 검증 (#424)](docs/operations/production-containers.md)은 로컬 후보 빌드와
 실제 운영 배포의 설정 및 검증 범위를 구분합니다.
+
+[릴리스 후보 파이프라인 및 WIF 승인 (#429)](docs/operations/release-pipeline.md)은 SHA·산출물·CI와 보호된 인증 경계를 연결하며 실제 공개/Registry push는 별도 승인 사항입니다.
 [Spark 배포 계획 및 GCP 인프라 후보 (#425)](docs/operations/gcp-infrastructure.md)는 실제 Cloud 자원 생성 없이
 정적 배포 경계와 Terraform 모의 Plan을 검증합니다.
 

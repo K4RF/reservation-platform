@@ -1,6 +1,7 @@
 name: Production Data Infrastructure CI
 
 on:
+  workflow_call:
   pull_request:
     branches: [develop]
     paths:

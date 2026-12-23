@@ -1,0 +1,122 @@
+name: Production Eligibility (read-only WIF probe)
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: 'Exact develop SHA from successful Release Candidate run'
+        required: true
+        type: string
+      candidate_run_id:
+        description: 'Successful static candidate run ID'
+        required: true
+        type: string
+      expected_manifest:
+        description: 'Manually reviewed SHA-256 manifest'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reservation-production
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact_digest: ${{ steps.policy.outputs.artifact_digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.19.0'
+      # Check environment *before* referencing it, so a missing environment
+      # cannot be implicitly created without protection by this workflow.
+      - name: Require independent reviewers, develop and successful exact candidate
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.candidate_sha }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          RELEASE_MANIFEST: ${{ inputs.expected_manifest }}
+        run: node scripts/production/release-guard.mjs production
+      - name: Download and verify approved static artifact (no credentials to Cloud)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.candidate_sha }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          RELEASE_MANIFEST: ${{ inputs.expected_manifest }}
+          ARTIFACT_NAME: ${{ steps.policy.outputs.artifact_name }}
+          RELEASE_ARTIFACT_DIR: ${{ runner.temp }}/approved-spark
+        run: |
+          gh run download "$CANDIDATE_RUN_ID" --repo K4RF/reservation-platform --name "$ARTIFACT_NAME" --dir "$RELEASE_ARTIFACT_DIR"
+          node portfolio/build.mjs
+          node scripts/production/release-guard.mjs verify-static
+
+  hosting-wif-probe:
+    needs: guard
+    if: github.repository == 'K4RF/reservation-platform' && github.ref == 'refs/heads/develop' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.19.0'
+      - name: Recheck branch, protection, candidate and approved provider after review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.candidate_sha }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          RELEASE_MANIFEST: ${{ inputs.expected_manifest }}
+          APPROVED_ARTIFACT_DIGEST: ${{ needs.guard.outputs.artifact_digest }}
+          PRODUCTION_WIF_PROBE_APPROVED: ${{ vars.PRODUCTION_WIF_PROBE_APPROVED }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          GOOGLE_SERVICE_ACCOUNT: ${{ vars.GOOGLE_SERVICE_ACCOUNT }}
+        run: node scripts/production/release-guard.mjs wif
+      - name: Install pinned Firebase CLI (no lifecycle scripts)
+        run: npm install --prefix "$RUNNER_TEMP/firebase-probe-cli" --ignore-scripts --no-audit --no-fund firebase-tools@16.0.0
+      - name: Obtain short-lived ADC for dedicated viewer only
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.GOOGLE_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          create_credentials_file: true
+          export_environment_variables: true
+          cleanup_credentials: true
+      - name: Check Firebase CLI ADC compatibility (read-only existing site)
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          XDG_CONFIG_HOME: ${{ runner.temp }}/firebase-probe-config
+          CI: 'true'
+        run: |
+          test -n "$GOOGLE_APPLICATION_CREDENTIALS"
+          test -z "${FIREBASE_TOKEN:-}"
+          # Verify the already-enabled Hosting API using an explicit GET first.
+          # Never allow the viewer identity to enable services or change IAM.
+          node -e 'const {GoogleAuth}=require(require.resolve("google-auth-library",{paths:[process.argv[1]]})); (async()=>{const client=await new GoogleAuth({scopes:["https://www.googleapis.com/auth/cloud-platform"]}).getClient(); const {data}=await client.request({url:"https://firebasehosting.googleapis.com/v1beta1/projects/reservation-platform-portfolio/sites/reservation-platform-portfolio",method:"GET"}); if(data.defaultUrl!=="https://reservation-platform-portfolio.web.app") throw Error();})().catch(()=>{console.error("Existing Hosting API read failed; stop before Firebase CLI");process.exitCode=1})' "$RUNNER_TEMP/firebase-probe-cli"
+          if ! "$RUNNER_TEMP/firebase-probe-cli/node_modules/.bin/firebase" hosting:sites:list --project "$GCP_PROJECT_ID" --non-interactive --json > "$RUNNER_TEMP/firebase-probe.json" 2> "$RUNNER_TEMP/firebase-probe-error.log"; then
+            echo 'Read-only Firebase CLI ADC probe failed; keep the approved manual CLI path.'
+            exit 1
+          fi
+          node -e 'const result=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(result.status!=="success" || !result.result?.sites?.some(s=>s.name.endsWith("/sites/reservation-platform-portfolio") && s.defaultUrl==="https://reservation-platform-portfolio.web.app")) process.exit(1); console.log("Approved Hosting site visible via read-only ADC; no publication")' "$RUNNER_TEMP/firebase-probe.json"
+          echo 'WIF ADC read-only probe completed. Actual deployment remains a separate approval.' >> "$GITHUB_STEP_SUMMARY"
