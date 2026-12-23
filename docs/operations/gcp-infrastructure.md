@@ -8,6 +8,8 @@
 기존 Spark 프로젝트는 Terraform 후보의 대상이 될 수 없도록 입력을 검증한다. [#424 운영 이미지](production-containers.md)의
 AMD64 앱 Compose 골격을 후속 실행 계약으로 사용한다.
 
+[#429 수동 릴리스 후보 및 WIF 확인](release-pipeline.md)은 승인된 Cloud 리소스나 State를 생성하지 않는다.
+
 ## Spark 정적 공개
 
 `firebase.json`과 `.firebaserc`는 기존 공개 구성 그대로 유지한다. [정적 포트폴리오](firebase-portfolio.md)의
