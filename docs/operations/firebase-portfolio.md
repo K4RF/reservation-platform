@@ -19,6 +19,8 @@ $env:XDG_CONFIG_HOME = Join-Path (Get-Location) '.local\firebase-cli-425-emulato
 공개 사이트를 다시 확인할 때만 `node portfolio/verify.mjs --live`로 승인된 기본 HTTPS 주소의 GET을 검증한다.
 [승인 경계 및 배포 인계](gcp-infrastructure.md)
 
+[#428 공개 HTTPS 및 OAuth 경계](production-https-oauth.md)에서는 DNS·기본 HTTPS 및 개인정보/데모 안내를 다시 검증한다.
+
 ## 공개 구성과 검증
 
 - Home A1의 사진과 Navy & Ivory 팔레트를 사용한다. 검색은 가상 숙소의 여행지와 객실 정원을 비교한다. 상세는 소개·사진·객실 정보와 로컬 시연 가이드를 제공한다. 날짜별 실재고, 요금, 로그인과 예약 폼은 전체 시스템 로컬 시연에 있다.

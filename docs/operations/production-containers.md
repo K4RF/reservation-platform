@@ -68,7 +68,7 @@ ARM64의 시작 유예(360초), 전체 대기 및 HTTP 요청 타임아웃을 �
 [compose.yaml](../../infra/production/compose.yaml)은 앱 두 서비스만 정의한다. MySQL/Redis/Kafka의
 TLS/ACL, 외부 데이터 네트워크 및 영속 볼륨 생성은 #425/#426에서 검증한다. `backend` 포트를
 게시하지 않고 Frontend는 host loopback에만 게시한다. 외부 HTTPS ingress, 실제 Origin/Host 허용 정책,
-HSTS, 남용 제한 및 로그는 #428에서 검증한다. Nginx는 `/api/`와 Google 시작/콜백 요청을 Backend로
+HSTS, 남용 제한 및 로그는 [#428 ingress 후보](production-https-oauth.md)에서 격리 검증한다. Nginx는 `/api/`와 Google 시작/콜백 요청을 Backend로
 보내며, 다른 SPA 경로는 `index.html` fallback을 사용한다. API 재시도와 개발 Swagger/Actuator 진입은
 제공하지 않고 요청 전달 헤더를 제거한다. 프록시 access log는 비활성화한다. 업로드 요청 한도는 11 MiB다.
 

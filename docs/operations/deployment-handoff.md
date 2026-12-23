@@ -36,6 +36,7 @@ v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)�
 - [ ] [운영 API 보안](../architecture/production-api-security.md)에 따라 익명/USER/ADMIN·예약 소유권과 업로드 제한을 점검한다.
   실제 HTTPS/HSTS, 신뢰 프록시·전달 헤더 제거, 허용 Origin, Google 등록 redirect/session/state와 승인된 테스트 계정 왕복을 확인한다.
   개발 Swagger, Actuator/Prometheus, Grafana는 공개 진입점에서 노출되지 않아야 한다. 로그인·가입·토큰·Google 경로의 남용 제한과 429를 확인한다.
+  [#428 공개 HTTPS 및 Google OAuth 인계](production-https-oauth.md)의 기본 Spark와 승인된 동적 경계를 구분한다.
 
 ## 데이터·복구·관측 — 운영/DB 담당자
 
