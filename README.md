@@ -413,6 +413,7 @@ v1.0.0은 Firebase Hosting Spark에서 무료 한도 내 [정적 포트폴리오
 전체 동적 서비스의 운영 배포와 결제 연결은 별도 승인 이후 검토합니다.
 
 [공개 Dataset 권리 및 격리 복원 (#430)](docs/operations/production-catalog-dataset.md)은 현재 승인된 가상 숙소 snapshot만 공개 대상으로 두고 실제 공급자/운영 데이터 전환을 분리합니다.
+[공개 서비스 관측·비용 및 복구 (#431)](docs/operations/public-monitoring-recovery.md)는 일일 읽기 전용 HTTPS smoke, Spark 사용량 검토와 격리 정적 복원 절차를 설명합니다.
 [공개 아키텍처](docs/adr/011-spark-portfolio-release.md) · [v1.0.0 릴리스](https://github.com/K4RF/reservation-platform/releases/tag/v1.0.0)
 
 [운영 Docker 이미지 및 격리 검증 (#424)](docs/operations/production-containers.md)은 로컬 후보 빌드와
