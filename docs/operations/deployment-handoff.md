@@ -43,6 +43,9 @@ v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)�
 
 ## 데이터·복구·관측 — 운영/DB 담당자
 
+현재 Spark 정적 공개의 담당자·HTTPS smoke·무료 한도 점검·정적 복구 기준은 [#431 공개 관측 Runbook](public-monitoring-recovery.md)을 따른다.
+아래 동적 운영 체크리스트의 실제 적용은 별도 승인된 스택 대상이다.
+
 - [ ] 실제 숙소 카탈로그를 공개하는 배포라면 [#402 Dataset 인계](catalog-release-handoff.md)의 승인·버전·해시와
   별도 DB/Media 복원 결과를 확보한다. 합성 검증이나 공급자 명세 검토를 실제 데이터 준비 완료로 간주하지 않는다.
   [#430 자체 제작 승인 snapshot 및 격리 데이터 후보](production-catalog-dataset.md)와 실제 공급자 권리·운영 적용을 구분한다.

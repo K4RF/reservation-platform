@@ -1,0 +1,50 @@
+name: Public Portfolio Monitor
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-portfolio-read-only-monitor
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.repository == 'K4RF/reservation-platform' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.19.0"
+      - name: Rebuild approved snapshot (no Firebase credential or deploy)
+        run: node portfolio/build.mjs
+      - name: Check approved public HTTPS routes and bytes (one bounded GET pass)
+        shell: bash
+        run: |
+          set -o pipefail
+          node portfolio/verify.mjs --live 2>&1 | tee "$RUNNER_TEMP/portfolio-monitor.json"
+      - name: Record observation and owner follow-up
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '### Public Portfolio Monitor'
+            echo 'Read-only HTTP evidence; missing/failed runs are not availability or cost success.'
+            if [ -s "$RUNNER_TEMP/portfolio-monitor.json" ]; then
+              echo '```json'
+              cat "$RUNNER_TEMP/portfolio-monitor.json"
+              echo '```'
+            else
+              echo 'NO DATA — probe did not produce an observation.'
+            fi
+            echo 'Owner: K4RF. Review Hosting usage manually; no Cloud credentials or external alert sender in this workflow.'
+            echo 'Runbook: docs/operations/public-monitoring-recovery.md'
+          } >> "$GITHUB_STEP_SUMMARY"
