@@ -43,6 +43,7 @@ jobs:
         run: |
           node --test portfolio/deployment-plan.test.mjs
           node portfolio/deployment-plan.mjs
+          node --test portfolio/rights-audit.test.mjs
 
       - name: Verify routes, assets and manifest in Hosting emulator
         run: npx --yes firebase-tools@16.0.0 emulators:exec --only hosting --project demo-reservation-platform-portfolio --config firebase.json "node portfolio/verify.mjs"
