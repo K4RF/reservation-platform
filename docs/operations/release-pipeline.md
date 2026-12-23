@@ -37,6 +37,8 @@ fork/PR/`pull_request_target`에서 OIDC 또는 배포 쓰기 권한을 요구�
 2. `spark-static`은 Backend/Frontend/Portfolio CI, mock 정책 검증을 통과한 후 정적 빌드 및 `plan.json`을 기록한다.
    `expected_manifest`는 이미 승인된 manifest와 비교할 때만 입력한다. artifact `spark-<sha>-<run_attempt>`는 정확한 정적 `dist`와 plan만 포함한다.
    plan에는 SHA/프로젝트/사이트/Origin/설정 해시, 14개 파일의 이름·크기·SHA-256, 합산 manifest 및 `deploy:false`가 들어간다.
+   #430부터 [승인된 가상 Dataset 권리 원장](production-catalog-dataset.md)의 해시와 정확한 공개 범위도 `catalogRights`에 포함하며,
+   Production Eligibility에서 동일 로컬 권리 증거와 대조한다. 이전 승인 없는 새 자료나 동적 공개 허용을 추정하지 않는다.
    Repository revision과 파일 byte는 [검증기](../../scripts/production/release-guard.mjs)가 다시 비교한다.
 3. `dynamic-candidate`는 Backend/Frontend CI와 실제 격리 V1–V6 migration/Redis/Kafka/Outbox 검증,
    Terraform mock plan 및 mock 승인/rollback을 먼저 완료한다. 실제 이미지 빌드는 Linux AMD64 기준으로만 수행하며

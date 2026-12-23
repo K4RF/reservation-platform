@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { inspectDeploymentPlan } from '../../portfolio/deployment-plan.mjs'
+import { inspectApprovedDeploymentPlan } from '../../portfolio/deployment-plan.mjs'
 import { attributeCondition, attributeMapping, candidateWorkflow, expectedClaims, ownerId, permitsClaims, probeAccount, project, projectNumber, ref, repository, repositoryId, requireArtifact, requireCandidate, requireDispatch, requireEnvironment, requireWifInputs, verifyStaticArtifact } from './release-guard.mjs'
 
 const revision = 'a'.repeat(40)
@@ -57,7 +57,7 @@ test('probe uses only the pinned project, dedicated identity and provider', () =
 
 test('static release verifies exact bytes, manifest, revision and rejects extras/tampering', async () => {
   const root = fileURLToPath(new URL('../../', import.meta.url))
-  const local = await inspectDeploymentPlan(root)
+  const local = await inspectApprovedDeploymentPlan(root)
   const temp = await mkdtemp(join(tmpdir(), 'reservation-429-artifact-'))
   try {
     await cp(join(root, 'portfolio/dist'), join(temp, 'dist'), { recursive: true })
@@ -65,6 +65,9 @@ test('static release verifies exact bytes, manifest, revision and rejects extras
     assert.equal(await verifyStaticArtifact(root, temp, revision, local.manifestSha256), local.manifestSha256)
     await assert.rejects(() => verifyStaticArtifact(root, temp, revision, sha256))
     await assert.rejects(() => verifyStaticArtifact(root, temp, 'b'.repeat(40), local.manifestSha256))
+    await writeFile(join(temp, 'plan.json'), JSON.stringify({ revision, ...local, catalogRights: { ...local.catalogRights, rightsSha256: sha256 } }))
+    await assert.rejects(() => verifyStaticArtifact(root, temp, revision, local.manifestSha256))
+    await writeFile(join(temp, 'plan.json'), JSON.stringify({ revision, ...local }))
     const path = join(temp, 'dist', 'index.html')
     const original = await readFile(path)
     await writeFile(path, Buffer.concat([original, Buffer.from('tampered')]))
