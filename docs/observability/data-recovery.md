@@ -69,7 +69,7 @@ fsync 지연·디스크/볼륨 장애·AOF 재작성 비용과 디스크 여유�
 - DLT 사고: 보안 권한을 가진 운영자가 원본 Topic·partition·offset, Event ID, 실패 판정과 영향
   범위를 확인한다. PENDING Publisher 실패와, 재시도 후 DLT로 격리된 Consumer 실패를 나눈다.
   DLT 발행 자체가 실패하면 원본 진행을 강제하지 않는다. 복구 후 원장/부작용과 예약별 순서를 검토하기 전
-  생산 그룹 offset을 수정하지 않는다. [실패/재시도 계약](../testing/kafka-failure-scenarios.md) 참조.
+  생산 그룹 offset을 수정하지 않는다. [실패/재시도 계약](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/kafka-failure-scenarios.md) 참조.
 
 ## 운영 관측 및 재개 기준
 
@@ -77,4 +77,4 @@ Dashboard의 pending/blocked/oldest를 MySQL과, committed lag/마지막 성공 
 `lag=0`, `up=1`, 경보 Inactive 어느 하나도 충분하지 않다. 시계열 누락·stale·No Data 및 Backend
 재시작으로 카운터가 리셋된 경우를 실제 0과 구분한다. Gray failure 시 지표는 MySQL 행, 최초 전달 순서,
 원장, 제한된 correlation ID 기반 JSON 로그와 함께 사용한다. 만료/복구 시간이 alert hold보다 짧으면
-경보 발화가 없을 수 있다. [격리 재현과 증거 범위](../testing/redis-kafka-recovery.md)를 본다.
+경보 발화가 없을 수 있다. [격리 재현과 증거 범위](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/redis-kafka-recovery.md)를 본다.

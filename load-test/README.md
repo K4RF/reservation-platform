@@ -1,31 +1,31 @@
 # 격리 HTTP 부하 테스트 (#342)
 
-숙소 검색·자동완성을 각각 측정하려면 [#343 카탈로그 HTTP 검증](../docs/performance/search-http-load-baseline.md)을
+숙소 검색·자동완성을 각각 측정하려면 [#343 카탈로그 HTTP 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/search-http-load-baseline.md)을
 참고한다. 같은 소유권 가드를 사용하며, SQL 추적과 실행계획 진단은 HTTP 측정이 끝난 뒤 실행한다.
 
 공개 상세의 off/cold/warm 비교, 동시 miss, TTL/무효화, 읽기 fallback은
-[#344 상세 Redis Cache 검증](../docs/performance/detail-cache-http-baseline.md)을 참고한다.
+[#344 상세 Redis Cache 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/detail-cache-http-baseline.md)을 참고한다.
 장애 주입은 해당 run의 Redis만 대상으로 하며, 정상 부하나 예약 쓰기 시나리오와 섞지 않는다.
 
 가용 객실·일별 적용 요금의 독립 측정과 가용 응답 기반 조합은
-[#345 숙박 조회 Baseline](../docs/performance/stay-availability-price-http-baseline.md)을 참고한다.
+[#345 숙박 조회 Baseline](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/stay-availability-price-http-baseline.md)을 참고한다.
 재고/요금 쓰기는 시드에서만 수행하며, 측정 전후 테이블 체크섬을 대조한다.
 
 예약 생성의 동일·분산 객실, 구간 충돌, 소진, Redis 단절은
-[#346 예약 생성 Baseline](../docs/performance/reservation-creation-http-baseline.md),
-[#347 예약 생명주기·Kafka Baseline](../docs/performance/reservation-lifecycle-kafka-http-baseline.md)을 참고한다.
+[#346 예약 생성 Baseline](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/reservation-creation-http-baseline.md),
+[#347 예약 생명주기·Kafka Baseline](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/reservation-lifecycle-kafka-http-baseline.md)을 참고한다.
 별도 요청 원장과 날짜별 DB 재고·예약·Outbox를 대조하며 모호한 쓰기는 재전송하지 않는다.
 
 같은 생명주기 쓰기·이력 읽기에서 Outbox 폴링 지연과 유휴 DB 조회 비용을 비교하려면
-[#348 병목 재검증](../docs/performance/bottleneck-optimization.md)을 참고한다.
+[#348 병목 재검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/bottleneck-optimization.md)을 참고한다.
 `--outbox-poll=1s|250ms`는 격리 실험에서만 허용한다.
 
-[#384 회귀 비교](../docs/testing/production-readiness-regression.md)의 `--request-key=on`은
+[#384 회귀 비교](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/production-readiness-regression.md)의 `--request-key=on`은
 `lifecycle-write`의 준비에서만 허용한다. 생성 POST에 합성 키를 붙이고, 해당 owner와
 예약에 매핑되는 활성 원장 행을 DB에서 대조한다. 기존 기본 동작·도착률은 그대로이며
 쓰기 재전송, 키 원문/해시 기록, 결과 조회 추가 호출은 하지 않는다.
 
-[v0.5.0 최종 보고서(#349)](../docs/performance/v0.5.0-final-report.md)에 개별
+[v0.5.0 최종 보고서(#349)](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/v0.5.0-final-report.md)에 개별
 재검증, `final-read`/`final-mixed`/`final-stability` 조건과 재현 명령을 정리한다.
 혼합 모드의 Room 비교는 warm·distributed ↔ warm·hot, Cache 비교는 warm·distributed ↔
 cold·distributed로 나누며, 90초 안정성 구간을 운영 soak로 해석하지 않는다.
@@ -33,7 +33,7 @@ cold·distributed로 나누며, 90초 안정성 구간을 운영 soak로 해석�
 **로컬에서 러너가 만든 전용 스택**의 Boot JAR에만 HTTP를 보낸다. URL 옵션이나 개발/운영
 포트가 없다. Vite/프록시 측정, 신규 기능, 용량 보장 및 운영 SLO는 범위 밖이다.
 [기존 격리 통합 스모크](../docs/testing/frontend-backend-integration.md)와
-[SQL/서비스 Baseline](../docs/performance/read-api-query-baseline.md)은 다른 측정이다.
+[SQL/서비스 Baseline](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/read-api-query-baseline.md)은 다른 측정이다.
 
 ## 실행 및 복구
 
@@ -85,13 +85,13 @@ ID를 사용한다. 같은 seed·날짜·설정으로 다시 준비하려면 `re
 포함된다. 기존 구간별 SQL 진단과 snapshot의 시간 경계는 다르며 DB 계측용 자격증명은 cleanup에서 제거된다.
 [캐시·생성 지표](../docs/observability/cache-lock-metrics.md)의 `operational`도 동일 snapshot에 담긴다.
 기존 SQL/이벤트/생성 실행기 집계와 누적값을 혼합하거나 동일 요청을 재생하지 않는다.
-[#366 통합 회귀](../docs/testing/observability-regression.md)에 같은 fixture의 전체 관측 on/off 비용과
+[#366 통합 회귀](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/observability-regression.md)에 같은 fixture의 전체 관측 on/off 비용과
 대응 절차를 정리했다. 양쪽의 JSON 로깅 설정은 동일하다.
 [#364 Grafana 대시보드와 경보](../docs/observability/dashboards-alerts.md)는 이 overlay에 자동 구성된다.
 `dashboard-check <run-id> --confirm=<run-id>`는 모든 패널/경보 쿼리를 읽기 전용으로 검사한다.
 `alerts-check <run-id> --confirm=<run-id>`는 **전용 장애 시험**으로 해당 스택의 backend·Prometheus를
 중지·복구한다. 상태 기록은 run 디렉터리의 `alert-verification.json`에만 남고 외부 알림은 발송하지 않는다.
-[#365 장애·복구 검증](../docs/testing/observability-fault-verification.md)의
+[#365 장애·복구 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/observability-fault-verification.md)의
 `fault-check <run-id> --confirm=<run-id> --fault=mysql|redis`는 통과한 monitored warm smoke에만
 허용된다. 장애는 각각 한 번만 실행하고, 결과가 불명이어도 쓰기를 재전송하지 않는다.
 
@@ -191,6 +191,6 @@ Hikari 대기 피크, 인프라 포화는 확인할 수 없다. 두 사후 Hikar
 ## Redis·Kafka 영속성 비교 (#381)
 
 두 Backend 및 동일 Kafka 볼륨을 재시작하는 검증은
-[Redis·Kafka 재시작 검증](../docs/testing/redis-kafka-recovery.md)을 참고한다.
+[Redis·Kafka 재시작 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/redis-kafka-recovery.md)을 참고한다.
 `lifecycle-broker-down --cache=warm --monitoring=on --recovery=volatile|aof`에서만 동작하며,
 `aof`는 실행 소유 named volume을 사용한다. 개발·운영 Redis 설정에는 영향이 없다.

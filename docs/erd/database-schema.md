@@ -294,11 +294,11 @@ Version 충돌이 동일 재고의 Lost Update를 방지합니다.
 효과를 기대하기 어렵습니다. 선택적인 예약 상태·날짜·금액 정렬마다 복합 인덱스를
 추가하면 쓰기 비용과 중복 인덱스가 늘어나므로 현재 트래픽 측정 없이 추가하지
 않습니다. 숙소·객실·가용성 검색의 MySQL 8.4 실행 계획과 Index 선정 근거는
-[`Search Query Execution Plan`](../performance/search-query-execution-plan.md)에
+[`Search Query Execution Plan`](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/search-query-execution-plan.md)에
 기록했습니다.
 
 예약 목록의 Offset/Count와 ID Keyset 실행 계획 비교 및 Cursor API 선택 근거는
-[`Pagination Strategy`](../performance/pagination-strategy.md)에 기록했습니다. 신규
+[`Pagination Strategy`](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/pagination-strategy.md)에 기록했습니다. 신규
 Database는 Entity 매핑으로 복합 인덱스를 생성하고, 기존 개발 Volume은
 [`mysql-pagination-index-optimization.sql`](mysql-pagination-index-optimization.sql)을
 검토 후 한 번 적용합니다.

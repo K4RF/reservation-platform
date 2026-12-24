@@ -55,7 +55,7 @@ Frontend만 임의로 배정된 loopback 포트에 연결한다. 운영 기본 �
 익명 조회 및 회원 인증, Redis 재발급/로그아웃, OAuth 시작과 provider redirect(미추적),
 Media 쓰기 권한, 비루트/read-only/메모리 한도와 JAR 내용물을 확인한다. 종료 시 이 실행의
 Compose project와 볼륨만 정리한다. 운영 TLS, 실제 Google OAuth, Kafka 운영 인증·토픽·Outbox,
-운영 데이터 복구는 이 smoke의 범위가 아니며 기존 [통합 회귀](../testing/production-readiness-regression.md)를 대체하지 않는다.
+운영 데이터 복구는 이 smoke의 범위가 아니며 기존 [통합 회귀](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/production-readiness-regression.md)를 대체하지 않는다.
 별도 [Container Image CI](../../.github/workflows/container-image-ci.yml)는 AMD64 후보를 빌드하여 같은 smoke를 실행한다.
 
 ARM64를 AMD64 호스트에서 에뮬레이션하면 JVM 및 첫 DB 조회까지 시간이 크게 증가한다.
@@ -101,7 +101,7 @@ HSTS, 남용 제한 및 로그는 [#428 ingress 후보](production-https-oauth.m
 아래는 Docker Desktop의 로컬 `docker image inspect`에서 읽은 OCI index 식별자와 `Size`(bytes)이며,
 원격 Registry에 게시한 RepoDigest가 아니다. 같은 커밋의 AMD64/ARM64 JDK로 각각 만든 Backend
 Boot JAR의 SHA-256은 `dbd2e8babf8bbc43688f53c7d7dcb26271d84a39ec75249dedce8c25cc35585a`로
-서로 일치하고, [v1.0.0 인계](v1.0.0-release-handoff.md#릴리스-식별자와-재현)의 JAR 해시와도 일치했다.
+서로 일치하고, [v1.0.0 인계](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/v1.0.0-release-handoff.md#릴리스-식별자와-재현)의 JAR 해시와도 일치했다.
 
 | 로컬 태그 | OCI index ID (`sha256:` 생략) | inspect Size |
 | --- | --- | ---: |

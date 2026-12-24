@@ -391,7 +391,9 @@ describe('Accommodation policy forms and current booking policy', () => {
       fillPolicy('예약', operation)
       fireEvent.submit(policyForm('예약'))
       const result = await screen.findByRole('region', { name: '예약 정책 성공 응답' })
-      expect(document.activeElement).toBe(screen.getByRole('group', { name: '관리 저장 결과' }))
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('group', { name: '관리 저장 결과' })),
+      )
       expect(within(result).getByText('마지막 쓰기 결과 · 정책 조회 아님')).toBeTruthy()
       const current = screen.getByRole('region', { name: '현재 예약 정책' })
       expect(await within(current).findByText(/최대 22박/)).toBeTruthy()

@@ -68,4 +68,4 @@ Room 분산 락·재시도 및 가격/정책 스냅샷은 유지한다. 예약 �
 근거: [MySQL locking reads](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html),
 [generated columns](https://dev.mysql.com/doc/refman/8.4/en/create-table-generated-columns.html),
 [Kafka Producer config](https://kafka.apache.org/41/configuration/producer-configs/).
-검증 범위는 [#380 검증 기록](../testing/outbox-aggregate-ordering.md)에 정리했다.
+검증 범위는 [#380 검증 기록](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/outbox-aggregate-ordering.md)에 정리했다.

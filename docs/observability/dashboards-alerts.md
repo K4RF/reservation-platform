@@ -57,5 +57,5 @@ Classic bucket은 `le`별 rate를 합친 뒤 quantile을 계산하고 +Inf 표�
 [Grafana 상태 문서](https://grafana.com/docs/grafana/latest/alerting/fundamentals/alert-rule-evaluation/nodata-and-error-states/).
 
 **검출 한계:** lag=0은 순서가 맞았다는 증거가 아니며, 불확실한 HTTP 응답은 DB 롤백을 뜻하지
-않는다. [격리 lifecycle 검증](../performance/reservation-lifecycle-kafka-http-baseline.md)의
+않는다. [격리 lifecycle 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/reservation-lifecycle-kafka-http-baseline.md)의
 sequence/offset과 [요청/eventId 로그](request-logging.md)를 따로 대조한다.

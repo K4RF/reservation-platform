@@ -143,4 +143,4 @@ Resource body size=0은 실제 파일이 0바이트라는 뜻이 아니다. 캐�
    실기기 검증이 아니다. 일회성 캡처는 Git에 추가하지 않는다.
 
 실제 API·Media와 Fixture의 비교 조건 및 결과는
-[반응형·접근성 Browser 검증](../../../docs/testing/frontend-browser-accessibility.md)에 기록한다.
+[반응형·접근성 Browser 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-browser-accessibility.md)에 기록한다.

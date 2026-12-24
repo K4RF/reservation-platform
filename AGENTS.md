@@ -17,8 +17,11 @@ verification.
 
 - Treat the source code, build files, and runtime configuration as the source of
   truth for the current implementation.
-- Use `README.md` for project direction and roadmap context, but verify every
-  implementation claim against the repository.
+- Use `README.md` for the project overview and local run instructions, but verify
+  every implementation claim against the repository. Historical development and
+  verification reports are indexed in the [Notion archive](https://app.notion.com/p/43f3bbc0582a81ca9087c11a9281c440)
+  and preserved at the merged Git revision `c5add21cef79eadecd08399103c2519fb42533d7`.
+  Archived reports are historical evidence, not current runtime contracts.
 - Clearly distinguish confirmed behavior, planned work, and recommendations in
   reports and documentation.
 - Do not infer requirements or implemented modules from empty directories,
@@ -32,7 +35,7 @@ reservation-platform/
 ├── frontend/      # React/TypeScript/Vite browser application; pnpm project root
 ├── infra/         # Isolated integration and opt-in monitoring Compose
 ├── load-test/     # Guarded, isolated k6 runner, fixtures, metrics and checks
-├── docs/          # Architecture, ADR, API, ERD, and performance documents
+├── docs/          # Architecture, ADR, API, ERD, and operational guides
 ├── .github/       # Issue and pull request templates
 ├── docker-compose.yml
 └── README.md
@@ -49,7 +52,7 @@ tests. Cross-domain database constraint tests may remain at the shared test pack
 ## Current Backend Stack
 
 - Java 21 toolchain
-- Spring Boot 4.0.7
+- Spring Boot 4.0.10
 - Gradle Wrapper 9.5.1
 - Spring MVC
 - Bean Validation
@@ -69,7 +72,7 @@ tests. Cross-domain database constraint tests may remain at the shared test pack
   handlers, an asynchronous structured Audit Log stub, and Reservation-ID Key based
   aggregate ordering across a three-partition Topic
 - Springdoc OpenAPI 3.0.3 with Swagger UI and JWT Bearer authentication scheme
-- Spring Boot Actuator and Micrometer Prometheus 1.16.6; isolated opt-in Prometheus
+- Spring Boot Actuator and Micrometer Prometheus 1.16.9; isolated opt-in Prometheus
   3.13.5 / Grafana 13.3.2, with no host-published management ports
 - MySQL Connector/J
 - Lombok
@@ -135,8 +138,10 @@ Redis deletion acknowledgement, Room lock outcomes, and durable commit distinct.
 ## Frontend Design References
 
 - Before any Frontend UI/UX issue, read the issue, `docs/ui/prototype-rebuild.md`,
-  `docs/ui/approved-design.md`, and the prototype/screenshots under
-  `docs/ui/prototypes/premium-travel/`. Open the prototype in a Browser and verify
+  `docs/ui/approved-design.md`, and the executable prototype under
+  `docs/ui/prototypes/premium-travel/`. Historical captures are linked from the
+  approved design document; keep the prototype source and UI-audit fixtures.
+  Open the prototype in a Browser and verify
   predecessor results against current source/tests. Do not rely on another chat,
   a local `.codex` path, or the name "A1" alone.
 - Approved target: Home A1, Navy & Ivory, Search for comparison and Detail for
@@ -435,7 +440,7 @@ Before completing a change:
   original search Query, never representative guest data or tokens. Detail's `search`
   parameter retains original filters/sort/page independently of edited booking conditions.
   Scroll/Trigger position is document-lifetime UI memory, not URL/Auth/persistent storage.
-  See `docs/testing/frontend-exploration-return-context.md` for return contracts.
+  See [archived frontend-exploration-return-context.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-exploration-return-context.md) for return contracts.
   Public Room cards open a native modal (Mobile bottom Sheet) using a fresh public
   Room detail GET and validate both Room and Accommodation IDs. Same-URL Router
   state holds only a scope and IDs; Back/close/Escape dismiss without changing
@@ -447,10 +452,10 @@ Before completing a change:
   currency, bed, size, view or descriptions absent from RoomResponse. Backend Media
   fields exist after #272; #276 renders them without changing room selection gates.
   Room Gallery stays inside the existing Room modal, never a nested selection modal.
-  See `docs/testing/frontend-room-detail-selection.md` for focus/scroll/history
+  See [archived frontend-room-detail-selection.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-room-detail-selection.md) for focus/scroll/history
   behavior, design differences and Browser/HTTP verification boundaries.
   Always reload availability before restoring a selected room after login.
-  See `docs/testing/public-exploration-booking-flow.md` for access boundaries and
+  See [archived public-exploration-booking-flow.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/public-exploration-booking-flow.md) for access boundaries and
   non-destructive local demo preparation. `/reservations` now loads the owner's
   offset-paginated history; `/reservations/:reservationId` provides an owner-only
   detail with saved guest, per-night price, cancellation-policy snapshots, and
@@ -495,7 +500,7 @@ Before completing a change:
   Omit unchanged metadata, preserve untouched fields in an intentional replacement,
   and send `{}` only when clearing all saved fields. Ambiguous edits need a new
   successful detail GET and explicit review before unlocking. See
-  `docs/testing/frontend-admin-rooms.md#객실-메타데이터-연동-334`.
+  [archived frontend-admin-rooms.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-rooms.md#객실-메타데이터-연동-334).
   Daily-price management supports one Room/stayDate GET plus ADMIN POST/PUT.
   Reuse the effective-price response: DEFAULT/null ID is a valid base fallback,
   DAILY/positive ID is an override. Choose create/update from the last successful
@@ -514,15 +519,15 @@ Before completing a change:
   explicit result review and new submission acknowledgement. INVENTORY_006/011
   never trigger automatic repair or replay. JPA Version detects overlapping
   transactions; the API does not expose version/If-Match for stale-screen edits.
-  See `docs/testing/frontend-admin-inventories.md`. See
-  `docs/testing/frontend-admin-accommodations.md` and `docs/testing/frontend-admin-rooms.md`.
-  See `docs/testing/frontend-admin-daily-prices.md` for price management.
+  See [archived frontend-admin-inventories.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-inventories.md). See
+  [archived frontend-admin-accommodations.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-accommodations.md) and [archived frontend-admin-rooms.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-rooms.md).
+  See [archived frontend-admin-daily-prices.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-daily-prices.md) for price management.
   It reuses AuthProvider/ProtectedRoute and JWT role hints;
   it does not add persistent token storage or restore ADMIN after full reload.
   Backend Spring Security remains the authorization boundary. #273 adds only an
   explicit ADMIN Media cleanup POST under `/api/v1/admin/media/cleanup`; a
   reservation-wide Admin controller/menu is not implied by the UI.
-  See `docs/testing/frontend-admin-layout.md` for contracts and verification.
+  See [archived frontend-admin-layout.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-layout.md) for contracts and verification.
   `test/AdminManagementFlow.integration.test.tsx` connects email login, navigation,
   accommodation/policies, rooms, price and inventory at the HTTP-mock boundary,
   including ADMIN owner-detail/foreign-403 UI regression. It does not prove server
@@ -530,7 +535,7 @@ Before completing a change:
   duplicating them. `CatalogStatusForm` shares only catalog status input and
   acknowledgement; domain API calls, page-level gates and after-success GETs stay
   in pages. Policy/price/inventory recovery rules remain distinct. See
-  `docs/testing/frontend-admin-management-flow.md` for coverage, API/type/state
+  [archived frontend-admin-management-flow.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-management-flow.md) for coverage, API/type/state
   responsibilities, actual HTTP/Browser/remote-CI limits and f0.6.0 readiness gates.
   CONFIRMED reservations support
   date-only schedule changes with fixed room/guest count. Reference estimates
@@ -542,12 +547,12 @@ Before completing a change:
   General availability does not exclude the owner's existing occupancy: do not
   treat a missing room as change denial or a listed room as guaranteed success.
   The change API is the final authority; do not correct inventory in the browser.
-  See `docs/testing/frontend-my-reservations.md`,
-  `docs/testing/frontend-reservation-detail.md`,
-  `docs/testing/frontend-reservation-change-availability.md`,
-  `docs/testing/frontend-reservation-change-flow.md`,
-  `docs/testing/frontend-cancellation-summary.md`, and
-  `docs/testing/frontend-reservation-cancel-flow.md` for contracts and verification.
+  See [archived frontend-my-reservations.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-my-reservations.md),
+  [archived frontend-reservation-detail.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-reservation-detail.md),
+  [archived frontend-reservation-change-availability.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-reservation-change-availability.md),
+  [archived frontend-reservation-change-flow.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-reservation-change-flow.md),
+  [archived frontend-cancellation-summary.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-cancellation-summary.md), and
+  [archived frontend-reservation-cancel-flow.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-reservation-cancel-flow.md) for contracts and verification.
   The complete creation-to-list/detail/change/cancel lifecycle is covered by
   `ReservationManagementFlow.integration.test.tsx` at the HTTP mock boundary.
   Existing fine-grained suites remain the coverage source; do not duplicate them.
@@ -555,7 +560,7 @@ Before completing a change:
   and mutation lock policies remain distinct. ADMINs also manage only their own
   reservations in the user area; global reservation Admin UI is not implemented.
   Catalog/price/inventory Admin management is separate from owner reservations. See
-  `docs/testing/frontend-reservation-management-flow.md` for the coverage matrix,
+  [archived frontend-reservation-management-flow.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-reservation-management-flow.md) for the coverage matrix,
   isolated real HTTP evidence, state/component responsibilities,
   and explicit Browser/remote-CI verification boundaries.
 - Test fixtures for members, accommodations, rooms, daily room inventories,
@@ -617,5 +622,5 @@ Before completing a change:
   an Embedded Kafka broker without requiring the local Compose broker. Outbox tests
   verify commit/rollback atomicity, mandatory transaction participation, failure retention,
   later retry after an injected broker failure, and the complete Outbox-to-Kafka-to-Consumer
-  path. `docs/testing/kafka-failure-scenarios.md` records coverage and clarifies that actual
+  path. [archived kafka-failure-scenarios.md](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/kafka-failure-scenarios.md) records coverage and clarifies that actual
   Broker process shutdown/recovery is outside the Embedded Kafka test scope.

@@ -1,14 +1,14 @@
 # 최종 사용자 UI/UX 검수 (#307)
 
 [검수 이슈 #307](https://github.com/K4RF/reservation-platform/issues/307) ·
-[기술 검증 인계 #306](frontend-review-handoff.md) · [승인 디자인](../ui/approved-design.md)
+[기술 검증 인계 #306](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-review-handoff.md) · [승인 디자인](../ui/approved-design.md)
 
 **사용자 검수 대기.** #299–#306이 모두 완료됐으며, 최신 검수 기준은 #321 병합
 `4366e719c32367495a013c7a8920db95b646a8ab`이다. #306 당시 기준
-`f4d0c2cd1b7dc9f533ee1a2af381f617555a700a`의 [검증 기록](frontend-review-handoff.md)은
+`f4d0c2cd1b7dc9f533ee1a2af381f617555a700a`의 [검증 기록](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-review-handoff.md)은
 그대로 유지한다. 최신 기준에는 지역 자동완성과 공유 검색 URL도 포함된다.
 
-- [#321 실제 HTTP·브라우저 회귀](frontend-location-search-regression.md): 지역 선택·자유 검색,
+- [#321 실제 HTTP·브라우저 회귀](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-location-search-regression.md): 지역 선택·자유 검색,
   뒤로/앞으로·상세/로그인 복귀 및 격리 예약을 확인했다. 390px 에뮬레이션은 실기기가 아니다.
 - [#326 Frontend CI](https://github.com/K4RF/reservation-platform/actions/runs/42768393934)와
   [Backend CI](https://github.com/K4RF/reservation-platform/actions/runs/42768393947)가 통과했다.
@@ -95,7 +95,7 @@ try {
 [읽기 전용 UI Audit](../../frontend/scripts/ui-audit/README.md#화면-비교-재현-305)의 합성 모드로 재현한다.
 이 결과는 실제 사이트/실기기 결과와 구분한다.
 
-[1440/390 원본과 제품 비교·키보드 증거](frontend-browser-accessibility.md)를 참고한다.
+[1440/390 원본과 제품 비교·키보드 증거](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-browser-accessibility.md)를 참고한다.
 이전 작업 환경의 `.local/ui-audit-305-review.zip`이 있으면 36장 캡처를 볼 수 있다.
 ZIP은 Git에 없으므로 다른 Clone에서는 재현 표로 비교한다.
 Booking·내 예약·Auth·Admin은 [재구성 명세](../ui/prototype-rebuild.md)의 구성안과 비교한다.

@@ -21,10 +21,14 @@ Cloud Billing/API 활성화, Registry push, 운영 SQL/migration, Firebase relea
 | [Release Candidate](../../.github/workflows/release-candidate.yml) | `workflow_dispatch`만, `candidate_sha` 필수 | 정확한 보호 develop tip 검증, 기존 CI 재사용 후 파일/이미지 후보와 증거 준비, OIDC 없음 |
 | [Production Eligibility](../../.github/workflows/production-release.yml) | `workflow_dispatch`만, 후보 run ID·SHA·manifest 명시 | 비권한 사전 검사 후 `production` 승인, 전용 viewer WIF/ADC probe만 실행. 배포/쓰기 없음 |
 
+`develop`의 필수 `Test and Build` 체크는 모든 PR에 남긴다. 정확한 PR merge diff의 모든 변경이 문서 또는 Backend와 무관한 Frontend 경로인 경우에만 Gradle·Docker 작업을 생략한다.
+그 외에는 필수 Backend 테스트·빌드·카탈로그 검증과 별도 격리 runner 검증을 실행한다. diff가 불명확하거나 수동 릴리스 후보에서 호출되면 전체 검증을 실행한다.
+Frontend와 Container Image CI는 각각 실제 입력과 검증 도구 변경에만 자동 실행하고, 데이터 저장소·Terraform·공개 포트폴리오·릴리스 정책은 서로 다른 계약을 검증하므로 유지한다.
+
 공개 GitHub artifact 저장소에 운영 비밀·DB·Media·범용 작업 디렉터리·raw scanner JSON은 업로드하지 않는다.
 후보와 생산 적격성 확인은 서로 분리된 전역 concurrency group(`cancel-in-progress: false`)을 사용한다.
 fork/PR/`pull_request_target`에서 OIDC 또는 배포 쓰기 권한을 요구하지 않는다. 새 운영 job의 checkout/setup-node/auth 및 artifact action은
-확인된 커밋 SHA를 사용하고 credential persistence를 끈다. 정규 CI의 기존 이름과 조건은 유지한다.
+확인된 커밋 SHA를 사용하고 credential persistence를 끈다. 정규 CI의 필수 체크 이름은 유지하며 자동 실행 범위만 위 기준으로 제한한다.
 
 ## 수동 후보 생성 — Cloud credential 없음
 

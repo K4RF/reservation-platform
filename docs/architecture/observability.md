@@ -65,6 +65,6 @@ Outbox drain 또는 Consumer 처리 완료의 증거가 아니다.
 ## 검증과 한계
 
 [지표 카탈로그](../observability/metrics-catalog.md), [운영 Runbook](../observability/runbook.md),
-[통합 회귀·비용 비교와 후속 이관](../testing/observability-regression.md)을 함께 본다.
+[통합 회귀·비용 비교와 후속 이관](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/observability-regression.md)을 함께 본다.
 분산 tracing stack, raw payload 수집, 클라우드·운영 배포·HA는 범위 밖이다. 기존 v0.5.0 격리 부하 기록은
 운영 용량·SLO나 마일스톤 전체 관측성의 근거로 사용하지 않는다.

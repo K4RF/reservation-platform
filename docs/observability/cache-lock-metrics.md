@@ -68,8 +68,8 @@ hold의 별도 outcome에 남긴다. 외부 transaction의 결과가 아직 미�
 - [runbook](runbook.md#캐시와-예약-생성-격리-검증)의 cold/warm/outage/lifecycle 및 hot/distributed를
   같은 seed로 서로 다른 전용 DB에서 실행한다. `monitoring.json`은 수집 성공 시각의 **누적** 값만 담으므로
   시드/사전검사/후속 no-load 검증도 포함할 수 있다. 정확한 k6 구간은
-  [detail SQL/TTL 진단](../performance/detail-cache-http-baseline.md) 및
-  [create ledger/불변식](../performance/reservation-creation-http-baseline.md)과 비교한다.
+  [detail SQL/TTL 진단](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/detail-cache-http-baseline.md) 및
+  [create ledger/불변식](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/reservation-creation-http-baseline.md)과 비교한다.
   짧은 실행에서는 scrape 점검 시각과 개별 완료 시각이 다르며, 같은 조합이라도 안 발생한
   시계열이 없다. 배포 시 runtime 카운터에 TRACE parsing을 요구하지 않는다. 격리 runner의 기존
   TRACE는 같은 monotonic 측정 경계를 사용하는 실험 전용이며 결과를 합산하지 않는다.

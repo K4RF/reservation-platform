@@ -18,15 +18,50 @@ on:
       - "portfolio/catalog-snapshot.mjs"
       - "portfolio/catalog-rights.json"
       - "portfolio/rights-audit.mjs"
+      - "frontend/src/assets/brand/home-a1-*.webp"
+      - "docs/erd/mysql-*.sql"
+      - "infra/integration/**"
       - "infra/observability/**"
+      - ".gitattributes"
+      - ".github/ci/backend-scope*.mjs"
       - ".github/workflows/backend-ci.yml"
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Backend Change Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: "24.19.0"
+      - id: scope
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            node .github/ci/backend-scope.mjs
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+
   build:
-    name: Test and Build
+    name: Backend Tests and Build
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
     runs-on: ubuntu-latest
 
     services:
@@ -81,6 +116,8 @@ jobs:
 
   isolated-runner:
     name: Isolated Runner Tests
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -112,3 +149,27 @@ jobs:
             --mount "type=bind,source=$RUNNER_TEMP/reservation-promql.json,target=/fixtures.json,readonly" \
             prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9 \
             test rules /fixtures.json
+
+  required:
+    # Keep the exact develop ruleset context even on documentation-only PRs.
+    name: Test and Build
+    needs: [scope, build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require successful applicable backend checks
+        shell: bash
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          RUN_BACKEND: ${{ needs.scope.outputs.run }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          if [[ "$SCOPE_RESULT" == success && "$RUN_BACKEND" == true && "$BUILD_RESULT" == success ]]; then
+            echo 'Backend tests, build and catalog drills passed.'
+          elif [[ "$SCOPE_RESULT" == success && "$RUN_BACKEND" == false && "$BUILD_RESULT" == skipped ]]; then
+            echo 'No backend workload is applicable to this verified PR diff.'
+          else
+            echo 'Backend verification was incomplete or unsuccessful.' >&2
+            exit 1
+          fi

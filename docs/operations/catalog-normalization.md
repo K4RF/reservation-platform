@@ -1,6 +1,6 @@
 # 숙소·객실 카탈로그 정규화와 품질 보고 (#396)
 
-실제 공급자와 필드 매핑은 [#401 표본 검증·인계](catalog-source-validation.md)를 참고한다.
+실제 공급자와 필드 매핑은 [#401 표본 검증·인계](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/catalog-source-validation.md)를 참고한다.
 명세에서 확인한 필드가 실제 값이나 공개 승인을 보장하지 않으며, 이 정규화 경로는 합성 범위를 유지한다.
 
 완료된 [#395 합성 Raw](catalog-raw-collection.md)를 **오프라인에서 읽어** 정규화 후보와 품질 보고서를 만든다.

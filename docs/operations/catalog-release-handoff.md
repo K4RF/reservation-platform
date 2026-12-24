@@ -2,11 +2,11 @@
 
 **완료 범위: 사진을 제외한 실제 텍스트 Dataset과 180일 모의 가격·재고의 격리 적용 및 복원.**
 배포 전환 승인이 아니며 기존 카탈로그는 변경하지 않는다. 사진은 [#397](https://github.com/K4RF/reservation-platform/issues/397)에서 별도로 다룬다.
-[공급자 검토 #401](catalog-source-review.md)는 공식 명세와 공개 권리 정보를 대조한 결과다.
+[공급자 검토 #401](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/catalog-source-review.md)는 공식 명세와 공개 권리 정보를 대조한 결과다.
 [#395 제한 표본](catalog-raw-collection.md#인증된-제한-표본--2026-12-12)에서 인증 호출은 확인했지만,
 계정 할당량과 숙소·객실·사진별 저장/변형/배포 승인을 확보한 것은 아니다.
 TourAPI 제한 Raw는 `live-pilot`로 배포 불가이고 기존 정규화는 합성 입력만 받는다.
-[LiteAPI 샌드박스](catalog-liteapi-evaluation.md)에서는 객실 ID·정원·반복 조회를 확인했다. 소유자가 보고한 이메일
+[LiteAPI 샌드박스](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/catalog-liteapi-evaluation.md)에서는 객실 ID·정원·반복 조회를 확인했다. 소유자가 보고한 이메일
 승인에 따라 준비한 숙소 1곳·객실 16개의 로컬 텍스트 파일럿은 배포 불가이며, 기존 합성 Import에 넣지 않는다.
 [#400](https://github.com/K4RF/reservation-platform/issues/400)에 넘기는 자료는 아래 격리 검증 영수증이다.
 이를 배포 승인이나 배포용 입력으로 사용하지 않는다.
@@ -45,7 +45,7 @@ node scripts/integration/run.mjs --catalog-liteapi-pilot=pilot-XXXXXX
 ## 승인과 실행의 경계
 
 1. **출처 승인:** 데이터 담당자와 허락 주체가 승인한 계정·할당량·허용 범위와 숙소/객실 식별 근거를 확인한다.
-   [#401 제한 표본](catalog-source-validation.md)으로 실제 응답 구조와 지역별 제공률을 검증한다. 사진마다
+   [#401 제한 표본](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/catalog-source-validation.md)으로 실제 응답 구조와 지역별 제공률을 검증한다. 사진마다
    대상, 출처·저작자·라이선스, 저장·재인코딩·표시·재배포 허락을 나눠 확인한다. 불명확한 것은 보류/제외한다.
 2. **실데이터 경로 검증:** 현재 [#395 수집](catalog-raw-collection.md), [#396 정규화](catalog-normalization.md),
    [#397 Media intake](catalog-media-attribution.md), [#398 Import](catalog-import.md), [#399 데모 준비](catalog-demo.md)

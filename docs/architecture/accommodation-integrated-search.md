@@ -35,7 +35,7 @@
 구조화 값 하나가 NULL이면 나머지 값만 자유 검색에 사용합니다. 둘 다 NULL이면 자유 검색으로
 찾을 수 없습니다. 기존 `region`의 상세 주소 fallback은 **국가 조건이 없고 `region IS NULL`인 행에만** 유지되며,
 상세 주소로 구조화된 값을 추정하거나 채우지 않습니다. Backend는 이 필터들을 조합할 수 있지만,
-[Home/Search](../testing/frontend-location-search-state.md)는 자유 입력과 정확 위치를 별개 방식으로 적용합니다.
+[Home/Search](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-location-search-state.md)는 자유 입력과 정확 위치를 별개 방식으로 적용합니다.
 
 [지역 자동완성](accommodation-location-suggestions.md)의 `searchParams`는 `destination`으로
 표시 이름을 재검색하지 않고 `country`·`city`·선택적 `region`·`status`를 직접 보냅니다.
@@ -77,7 +77,7 @@ MySQL 8.4의 현재 Schema와 조회 조건을 기준으로 다음 접근 경로
   `idx_accommodations_city_region_status_id`, 지역 단독 검색은
   `idx_accommodations_region`을 후보 접근 경로로 사용합니다. 자유 목적지의
   `LOWER(city/region) LIKE '%token%'`는 컬럼 함수와 선행 wildcard 때문에 같은 인덱스의
-  동등/범위 탐색으로 대체되지 않습니다. [#317 실행 계획](../performance/search-query-execution-plan.md#자유-목적지-검색-317)을 참고합니다.
+  동등/범위 탐색으로 대체되지 않습니다. [#317 실행 계획](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/search-query-execution-plan.md#자유-목적지-검색-317)을 참고합니다.
 - 숙소별 객실과 가용 객실 조회는
   `idx_rooms_accommodation_status_id(accommodation_id,status,id)`로 숙소와 운영 상태
   후보를 줄이고 기본 ID 정렬을 지원합니다.
@@ -90,7 +90,7 @@ MySQL 8.4의 현재 Schema와 조회 조건을 기준으로 다음 접근 경로
 격리된 MySQL 8.4 Testcontainer에서 적용 전후 `EXPLAIN`과 `EXPLAIN ANALYZE`를
 실행해 숙소·객실 후보 감소와 재고 room/date UNIQUE 인덱스 범위 조회를 검증합니다.
 데이터셋, Plan과 Trade-off는
-[`Search Query Execution Plan`](../performance/search-query-execution-plan.md)에
+[`Search Query Execution Plan`](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/search-query-execution-plan.md)에
 기록했습니다.
 
 ## Examples

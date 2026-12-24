@@ -12,10 +12,10 @@
 
 | 구분 | 상태 / 적용 방법 |
 | --- | --- |
-| [승인 기준](approved-design.md), [동작 시안](prototypes/premium-travel/index.html), [비교 보드](prototypes/premium-travel/review.html) | Home A1 + Navy & Ivory, Search/Detail의 역할과 사진 중심 구성을 참조한다. A2/다른 배색은 보관안 |
-| 원본 [Home 1440](prototypes/premium-travel/screenshots/a1-1440.png) / [390](prototypes/premium-travel/screenshots/a1-390.png) | 2026-10-22 독립 시안 캡처. 실제 제품/매물 증거가 아님 |
-| 원본 [Search 1440](prototypes/premium-travel/screenshots/search-1440.png) / [390](prototypes/premium-travel/screenshots/search-390.png) | 사진 카드·검색 요약·필터 진입의 참조. 가짜 가격/리뷰/상태 시연 UI는 제외 |
-| 원본 [Detail 1440](prototypes/premium-travel/screenshots/detail-1440.png) / [390](prototypes/premium-travel/screenshots/detail-390.png) | 비대칭 Gallery·객실·예약 Rail·고정 CTA의 참조 |
+| [승인 기준](approved-design.md), [동작 시안](prototypes/premium-travel/index.html), [비교 보드](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/review.html) | Home A1 + Navy & Ivory, Search/Detail의 역할과 사진 중심 구성을 참조한다. A2/다른 배색은 보관안 |
+| 원본 [Home 1440](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/a1-1440.png) / [390](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/a1-390.png) | 2026-10-22 독립 시안 캡처. 실제 제품/매물 증거가 아님 |
+| 원본 [Search 1440](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/search-1440.png) / [390](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/search-390.png) | 사진 카드·검색 요약·필터 진입의 참조. 가짜 가격/리뷰/상태 시연 UI는 제외 |
+| 원본 [Detail 1440](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/detail-1440.png) / [390](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/detail-390.png) | 비대칭 Gallery·객실·예약 Rail·고정 CTA의 참조 |
 | 현재 소스 `2ca1821` | 명세 작성 시점에 HomePage, RootLayout, AccommodationSearchForm, AccommodationDetailPage, RoomAvailabilitySection/RoomListSection 및 index.css·Response 타입을 확인 |
 | 아래 Booking/내 예약/Auth/Admin 구성안 | 전용 승인 원본이 없는 **새 제품 화면 제안/후속 구현 목표**. 기존 원본의 직접 승인 화면이라고 보고하지 않음 |
 

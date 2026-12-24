@@ -1,9 +1,9 @@
 # v1.0.0 배포 인계 체크리스트 (#384)
 
-v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)를 인계한다.
+v0.7.0의 [격리 통합 회귀](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/production-readiness-regression.md)를 인계한다.
 [v1.0.0](https://github.com/K4RF/reservation-platform/milestone/11)의 첫 공개는 무료 한도 내 Firebase Hosting Spark 정적 포트폴리오다.
 전체 예약 시스템은 로컬에서 시연한다. 프로젝트 플랜·기본 HTTPS·공개 자산·공개 확인 절차는 [ADR-011](../adr/011-spark-portfolio-release.md)을 따른다.
-[공개 포트폴리오 및 로컬 시연의 v1.0.0 최종 검증과 릴리스 인계 (#433)](v1.0.0-release-handoff.md)를 확인한다.
+[공개 포트폴리오 및 로컬 시연의 v1.0.0 최종 검증과 릴리스 인계 (#433)](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/v1.0.0-release-handoff.md)를 확인한다.
 아래 체크리스트는 전체 예약 시스템을 운영 환경에 공개할 때 적용한다. 운영 환경 구성과 유료 자원 생성은 사용자 승인 이후 진행한다.
 
 [#425 Spark 배포 계획 및 GCP Terraform 후보](gcp-infrastructure.md)는 현재 무료 공개와 실제 운영 인프라의 승인 경계를
@@ -64,7 +64,7 @@ v0.7.0의 [격리 통합 회귀](../testing/production-readiness-regression.md)�
 ## Go/No-Go와 롤백 경계
 
 1. 배포 전 스테이징에서 승인된 경로의 smoke, 실제 DNS/TLS/권한, OAuth, 막힌 경로와 백업 무결성을 먼저 확인한다.
-   [격리 성능 기준선](../testing/production-readiness-regression.md)은 운영 허용량이 아니다. 실제 데이터 분포·동시성·배포 자원으로
+   [격리 성능 기준선](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/production-readiness-regression.md)은 운영 허용량이 아니다. 실제 데이터 분포·동시성·배포 자원으로
    단계적으로 관측하고, 반복 가능한 지연/조회 행 증가가 사용자 영향이나 용량 한계로 이어질 때만 최적화 범위와 측정 기준을 정한다.
 2. 예약·재고·가격/취소·요청 키·Outbox/원장이 맞지 않거나, mount identity·secret/DNS/TLS/보안 경계·재개 근거가 불명확하면 **중단**한다.
    API 오류뿐 아니라 drain 미수렴·같은 예약 후속 선점·처리 원장 불일치도 중단 신호다. 원인과 영향 범위를 좁히고 별도 검증한다.

@@ -91,7 +91,7 @@ API에서 검증했다. HSTS는 공개 HTTPS 경계에서 별도로 확인한다
 
 ## 검증 경계
 
-의존성 버전, 공개 권고와 도달 가능성에 따른 조치는 [의존성 검토 기록](../testing/production-dependency-review.md)을 참고한다.
+의존성 버전, 공개 권고와 도달 가능성에 따른 조치는 [의존성 검토 기록](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/production-dependency-review.md)을 참고한다.
 
 서비스 회귀는 `SecurityIntegrationTest`, `ReservationIntegrationTest`,
 `TokenLifecycleIntegrationTest`, `OAuth2MemberServiceIntegrationTest`,

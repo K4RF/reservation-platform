@@ -6,6 +6,8 @@ on:
     branches: [develop]
     paths:
       - 'backend/**'
+      - '!backend/src/test/**'
+      - '!backend/**/*.md'
       - 'infra/production/data/**'
       - 'infra/production/data.compose.yaml'
       - 'infra/production/data.settings.example'
@@ -15,6 +17,8 @@ on:
     branches: [develop]
     paths:
       - 'backend/**'
+      - '!backend/src/test/**'
+      - '!backend/**/*.md'
       - 'infra/production/data/**'
       - 'infra/production/data.compose.yaml'
       - 'infra/production/data.settings.example'

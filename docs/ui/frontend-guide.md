@@ -25,13 +25,13 @@
 인원은 성인·아동 구분 없는 양의 정수다. Home/Search에서는 생략할 수 있다.
 Home/Search의 공통 목적지 입력은 후보의 `displayName`을 표시하고 제출할 때만 `searchParams`를 적용한다.
 직접 입력은 `destination`, 선택은 국가·도시·선택적 지역이다. URL이 적용 조건의 원본이며, 선택·편집·취소만으로
-숙소 결과를 갱신하지 않는다. [지역 후보](../testing/frontend-location-combobox.md) ·
-[검색 상태 및 복귀 검증](../testing/frontend-location-search-state.md) 참고.
+숙소 결과를 갱신하지 않는다. [지역 후보](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-location-combobox.md) ·
+[검색 상태 및 복귀 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-location-search-state.md) 참고.
 미리보기는 선택을 바꾸지 않으며 Detail에서 다른 조건을 적용하면 기존 가용성·선택·요금은 무효다.
 예약 가능 객실은 카드 안에서 기본 1박 가격, 상세 보기와 선택을 함께 제공한다. 선택 표시가
 바뀌어도 카드와 버튼 포커스는 유지한다. 선택만으로 예약이 생성되지는 않는다.
-[검색 복귀](../testing/frontend-exploration-return-context.md) 및
-[객실 상세와 선택](../testing/frontend-room-detail-selection.md)에서 URL·포커스 계약을 확인할 수 있다.
+[검색 복귀](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-exploration-return-context.md) 및
+[객실 상세와 선택](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-room-detail-selection.md)에서 URL·포커스 계약을 확인할 수 있다.
 객실 상세는 상단에 객실명과 X 닫기, 본문에 실제 사진·수용 인원·기본가와 제공된 소개를 둔다.
 내부 ID는 고객 화면에 표시하지 않는다. 읽기 전용과 가용 객실 선택의 안내는 하단에서 구분한다.
 
@@ -46,7 +46,7 @@ Home/Search의 공통 목적지 입력은 후보의 `displayName`을 표시하�
   등록 사진 로딩 실패는 예시로 덮지 않는다. 목록 최저가·통화·리뷰·객실 Bed/Size/View는 추측하지 않는다.
   여러 장이면 숙소 전체 보기와 객실 상세에서 썸네일로 직접 고른다. 한 장에는 탐색 버튼을 표시하지 않는다.
   썸네일은 좌우 방향키로 이동하며, 터치로 큰 사진을 좌우로 밀 수도 있다. 세로 스크롤과 기존 모달 포커스 복귀는 유지한다.
-  [객실 상세 (#335)](../testing/frontend-room-detail-selection.md#고객-객실-메타데이터-335)의 설명·침대·면적·전망은
+  [객실 상세 (#335)](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-room-detail-selection.md#고객-객실-메타데이터-335)의 설명·침대·면적·전망은
   모달을 열 때의 저장값만 표시하며, 목록·가용성 조회·가격·선택에는 추가하지 않는다.
 - 객실 카드와 상세의 기본가는 읽기 편하도록 정수로 표시하고, 버린 소수부가 있으면 ‘약’을 붙인다.
   전체 카탈로그의 통화가 확인된 환경만 `VITE_CATALOG_CURRENCY=KRW`로 원화 단위를 표시한다.
@@ -63,7 +63,7 @@ Home/Search의 공통 목적지 입력은 후보의 `displayName`을 표시하�
 
 ## 검수 시 확인할 항목
 
-최근 재현 절차와 브라우저 표본은 [반응형·접근성 검증 (#305)](../testing/frontend-browser-accessibility.md)에 있다.
+최근 재현 절차와 브라우저 표본은 [반응형·접근성 검증 (#305)](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-browser-accessibility.md)에 있다.
 
 - 원본과 실제 경로의 1440/390px을 같은 시작 위치에서 비교한다. 시안 도구는 제외한다.
   사진 있음·없음·실패, 로딩·빈 결과·오류, 긴 이름·이메일·예약번호를 함께 확인한다.

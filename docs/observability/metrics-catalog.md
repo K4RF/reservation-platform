@@ -58,4 +58,4 @@ PromQL은 이 값의 사용 예이며, 구간 `increase`는 보간값이어서 #
 | #362 | [Kafka/Outbox 지표, 처리 경계와 순서 검증 한계](kafka-outbox.md) |
 | #363 | [구조화 로그·Correlation ID와 이벤트 연결 경계](request-logging.md) (metric label로 사용하지 않음) |
 | #364 | [Grafana 패널·경보 PromQL·미수집/정상 0·실험 임계값](dashboards-alerts.md) |
-| #365–#366 | [장애 증거](../testing/observability-fault-verification.md) · [통합 검증](../testing/observability-regression.md) |
+| #365–#366 | [장애 증거](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/observability-fault-verification.md) · [통합 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/observability-regression.md) |

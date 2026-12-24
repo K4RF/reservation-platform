@@ -12,7 +12,7 @@
 ## 실행
 
 `index.html`을 Chrome/Edge에서 직접 연다. 상단 도구로 화면을 전환한다.
-`review.html`은 Desktop/Mobile·팔레트·달력·객실 상세 캡처 비교 보드다.
+[보관된 비교 보드](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/review.html)는 Desktop/Mobile·팔레트·달력·객실 상세 캡처 기록이며, 현재 실행 시안은 index.html이다.
 
 서버가 필요하면 이 디렉터리에서 실행한다. 서비스 앱·DB는 필요 없다.
 

@@ -44,7 +44,7 @@
 ```
 
 조회는 현재 DB 값을 사용하며 `200`과 `204`에 `Cache-Control: no-store`를 보냅니다.
-[#336 화면 연동](../testing/frontend-admin-accommodations.md#예약-정책-조회-336)은
+[#336 화면 연동](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-admin-accommodations.md#예약-정책-조회-336)은
 고객 숙소 상세의 이용 안내와 관리자 예약 정책 작업에서 이 공개 GET을 사용합니다.
 `204`와 `404`를 구분하고 `204`에 임의의 정책값을 표시하지 않습니다.
 관리자는 POST/PUT 성공 뒤 새 GET으로 결과를 확인합니다. 쓰기 실패 후 조회는 상태
