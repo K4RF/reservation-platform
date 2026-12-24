@@ -38,7 +38,7 @@ consumer fetch manager records consumed / records lag max, Spring Kafka template
   lag 조회 성공은 모든 파티션에 커밋이 있다는 뜻이 아니다. monitoring off에서는 수집하지 않는다.
   공유 group lag 역시 instance끼리 더하지 않는다. 반면 publication/consumer counter는 instance별
   증가량이다. history의 누적 원장 수는 backlog가 아니다.
-- 가드된 [lifecycle runner](../performance/reservation-lifecycle-kafka-http-baseline.md)의
+- 가드된 [lifecycle runner](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/reservation-lifecycle-kafka-http-baseline.md)의
   `lifecycle-write` 및 `lifecycle-broker-down`에 `--monitoring=on`을 추가한다. 결과의
   `monitoring.json`과 `verification.json`(drain 시작→pending/lag/원장 대조 완료),
   `lifecycle-broker.json`(합성 sequence/duplicate), 장애 시 `lifecycle-outage.json`을 함께 본다.

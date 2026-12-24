@@ -50,7 +50,7 @@
 저장 표기를 씁니다. 같은 도시명은 국가로, 같은 지역명은 국가와 부모 도시로 구분합니다.
 같은 튜플에 저장된 서로 다른 실제 위치나 별칭은 현재 데이터만으로 구분·통합할 수 없습니다.
 별도의 위치 마스터/ID, 별칭 사전, 외부 지도 연동은 제공하지 않습니다.
-Home/Search에서 후보를 선택하고 제출하는 계약은 [#320 검색 상태](../testing/frontend-location-search-state.md)를 참고하세요.
+Home/Search에서 후보를 선택하고 제출하는 계약은 [#320 검색 상태](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/frontend-location-search-state.md)를 참고하세요.
 
 ## 쿼리와 검증
 

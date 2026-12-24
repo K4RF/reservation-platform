@@ -1,6 +1,6 @@
 # Firebase Spark 포트폴리오 (#425)
 
-[#423 사전 점검](firebase-hosting-preflight.md)에서 확인한 프로젝트와 기본 Hosting 사이트는 모두 `reservation-platform-portfolio`다. [#432](https://github.com/K4RF/reservation-platform/issues/432)에서 [정적 포트폴리오](https://reservation-platform-portfolio.web.app/)를 처음 공개했다.
+[#423 사전 점검](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/firebase-hosting-preflight.md)에서 확인한 프로젝트와 기본 Hosting 사이트는 모두 `reservation-platform-portfolio`다. [#432](https://github.com/K4RF/reservation-platform/issues/432)에서 [정적 포트폴리오](https://reservation-platform-portfolio.web.app/)를 처음 공개했다.
 
 ## 로컬에서 열기
 

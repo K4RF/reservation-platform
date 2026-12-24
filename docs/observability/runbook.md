@@ -19,7 +19,7 @@
 
 Scrape가 정상일 때만 MySQL·Outbox·Kafka의 마지막 성공 시각을 확인한다. freshness가 35초를
 넘으면 gauge를 정상 0으로 해석하지 않는다. 설정·DB observer 권한·Kafka group 조회 권한을 확인한다.
-실제 실패와 복구 증거는 [#365 격리 장애 검증](../testing/observability-fault-verification.md)을 참고한다.
+실제 실패와 복구 증거는 [#365 격리 장애 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/observability-fault-verification.md)을 참고한다.
 
 ### HTTP
 
@@ -139,7 +139,7 @@ node load-test/run.mjs prepare --confirm=isolated --seed=359 "--stay=$stay" --pr
 각 `run`의 `http-metrics.json`에는 성공 scrape 경계, 서버 count/sum/평균, bucket 분위수(해당 시),
 k6 count/transport 오류, 기대한 409/5xx, DB 신규 예약과 생성 commit 차분을 저장한다.
 절차와 표본 한계는 [HTTP/JVM 계약](http-jvm-metrics.md), 비용 비교와 인계는
-[#366 통합 회귀](../testing/observability-regression.md)를 참고한다.
+[#366 통합 회귀](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/observability-regression.md)를 참고한다.
 
 ## MySQL과 Hikari 격리 검증
 

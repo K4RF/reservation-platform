@@ -2,11 +2,11 @@
 
 - 관련 이슈는 [#422 — 배포 아키텍처 및 무료 운영 검토](https://github.com/K4RF/reservation-platform/issues/422)다.
 - 사용자가 승인한 첫 공개 범위는 **Firebase Hosting Spark 정적 포트폴리오, 클라우드 예산 월 $0 / ¥0**다. 전체 예약 시스템은 로컬에서 시연한다.
-- 대상 프로젝트의 플랜과 배포 권한은 [Spark 사전 점검 기록](../operations/firebase-hosting-preflight.md)에서 확인할 수 있다. [#432](https://github.com/K4RF/reservation-platform/issues/432)에서 공개했으며, [#433](https://github.com/K4RF/reservation-platform/issues/433)의 승인으로 v1.0.0을 발행했다.
+- 대상 프로젝트의 플랜과 배포 권한은 [Spark 사전 점검 기록](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/firebase-hosting-preflight.md)에서 확인할 수 있다. [#432](https://github.com/K4RF/reservation-platform/issues/432)에서 공개했으며, [#433](https://github.com/K4RF/reservation-platform/issues/433)의 승인으로 v1.0.0을 발행했다.
 
 ## 배경
 
-`develop`의 포트폴리오는 숙소 검색과 예약 UI뿐 아니라 MySQL의 재고·예약 트랜잭션, Redis의 캐시·인증·객실 락, Kafka의 Outbox와 Consumer를 보여 준다. 예약을 실제로 실행하려면 이 서비스들과 Media 파일 경로가 필요하다. [격리 운영 회귀](../testing/production-readiness-regression.md), [성능 검증](../performance/v0.5.0-final-report.md), [카탈로그 배포 인계](../operations/catalog-release-handoff.md)에 실행 근거와 공개 데이터 제한이 있다.
+`develop`의 포트폴리오는 숙소 검색과 예약 UI뿐 아니라 MySQL의 재고·예약 트랜잭션, Redis의 캐시·인증·객실 락, Kafka의 Outbox와 Consumer를 보여 준다. 예약을 실제로 실행하려면 이 서비스들과 Media 파일 경로가 필요하다. [격리 운영 회귀](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/production-readiness-regression.md), [성능 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/v0.5.0-final-report.md), [카탈로그 배포 인계](../operations/catalog-release-handoff.md)에 실행 근거와 공개 데이터 제한이 있다.
 
 ## 결정
 
@@ -37,7 +37,7 @@ flowchart LR
 수동 계정 확인은 통합 가이드의 마스킹된 임시 비밀번호 입력을 사용하고 루트에서 아래 명령을 실행한다.
 `--hold` 시 `http://127.0.0.1:15199`를 연다. 종료 시 실행 전용 자원을 정리한다.
 격리 실행기의 Google 자격증명은 더미이므로 시연 로그인은 로컬 계정을 사용한다.
-화면 시연 순서는 [브라우저 검수 절차](../testing/frontend-final-user-review.md)를 따르고, 기존 [격리 HTTP 회귀 기록](../testing/catalog-v041-regression.md)을 참고한다.
+화면 시연 순서는 [브라우저 검수 절차](../testing/frontend-final-user-review.md)를 따르고, 기존 [격리 HTTP 회귀 기록](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/testing/catalog-v041-regression.md)을 참고한다.
 
 ```sh
 node scripts/integration/run.mjs --booking --management --admin --hold
@@ -81,9 +81,9 @@ Calculator 재견적 입력은 서울과 도쿄 각각 `e2-standard-4`, Linux, O
 | 확인 기준 | 적용 결과 및 근거 |
 | --- | --- |
 | 공개 목표·예산 | 사용자가 Spark 정적 공개 및 전체 예약 시스템의 로컬 시연, 클라우드 월 $0 / ¥0 범위를 승인했다. [#433 릴리스 승인 기록](https://github.com/K4RF/reservation-platform/issues/433) |
-| 프로젝트·플랜 | `reservation-platform-portfolio`, Spark, Cloud Billing 미연결(`billingEnabled=false`). Trial 가입·크레딧은 검증하지 않았으며 선택 경로에 필요하지 않다. [#423 사전 점검](../operations/firebase-hosting-preflight.md) · [#433 비용 확인](../operations/v1.0.0-release-handoff.md#검증-결과) |
+| 프로젝트·플랜 | `reservation-platform-portfolio`, Spark, Cloud Billing 미연결(`billingEnabled=false`). Trial 가입·크레딧은 검증하지 않았으며 선택 경로에 필요하지 않다. [#423 사전 점검](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/firebase-hosting-preflight.md) · [#433 비용 확인](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/v1.0.0-release-handoff.md#검증-결과) |
 | Region·공개 네트워크 | [기본 Hosting 주소](https://reservation-platform-portfolio.web.app/)와 Google 제공 HTTPS를 사용한다. VM·별도 Region·외부 IP는 생성하지 않았다. [Hosting 설정](../../firebase.json)은 정적 파일만 제공하며 API 연결을 허용하지 않는다. |
 | 자원 적합성 | 무료 e2-micro RAM 1 GiB보다 기존 격리 스택의 메모리 제한 합계 4,416 MiB가 크다(관측 포함 5,056 MiB). 이는 실제 RSS 측정이나 최소 필요량이 아니라 구성 한도 비교다. 전체 무료 VM 배포의 적합성을 입증하지 못했으므로 보류한다. |
-| 실제 검증과 인계 | [#432 공개 기록](../operations/firebase-portfolio.md)과 [#433 검증](../operations/v1.0.0-release-handoff.md), [v1.0.0 Release](https://github.com/K4RF/reservation-platform/releases/tag/v1.0.0)로 연결한다. 정적 탐색은 공개 환경에서, 예약·인증·이벤트 처리 등은 격리 환경에서 검증했다. |
+| 실제 검증과 인계 | [#432 공개 기록](../operations/firebase-portfolio.md)과 [#433 검증](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/v1.0.0-release-handoff.md), [v1.0.0 Release](https://github.com/K4RF/reservation-platform/releases/tag/v1.0.0)로 연결한다. 정적 탐색은 공개 환경에서, 예약·인증·이벤트 처리 등은 격리 환경에서 검증했다. |
 
 이 결정은 **전체 동적 Production 운영 승인**과 구분한다. #424의 로컬 이미지 검증은 비용 승인과 무관하게 진행할 수 있지만, #425–#431의 Cloud 인프라·DB·Secret·공개 인증·CD·데이터 이전·관측에 대한 미완료 조건은 실제 운영 범위가 다시 승인될 때까지 남겨 둔다. 기존 정적 공개에 해당하는 부분 검증을 전체 운영의 완료 증거로 대체하지 않는다. 이번 결정의 완료는 유료 전환, 재배포, 마일스톤 종료의 승인을 의미하지 않는다.

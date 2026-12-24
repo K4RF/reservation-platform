@@ -86,8 +86,8 @@ restart/리셋(예: 관리자가 Performance Schema summary를 reset)·감소·�
 3. k6 구간 SQL은 `catalog-sql.json` 또는 `stay-plans.json`의 기존 본문·count 구분 및 대표 EXPLAIN을
    사용한다. 조건 선택도가 다른 검색/페이지, 1·3·5박과 큰 페이지를 비교하고, 큰 페이지에서
    Spring Data가 count를 생략했는지 확인한다. 운영 입력을 복제하지 말고 기존 합성 fixture만 사용한다.
-   [검색 진단](../performance/search-http-load-baseline.md), [가용성 진단](../performance/stay-availability-price-http-baseline.md),
-   [기존 병목 비교](../performance/bottleneck-optimization.md)를 참고한다.
+   [검색 진단](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/search-http-load-baseline.md), [가용성 진단](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/stay-availability-price-http-baseline.md),
+   [기존 병목 비교](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/performance/bottleneck-optimization.md)를 참고한다.
 4. pending 상승과 timeout delta가 동반될 때 연결 대기·포화를 먼저 확인한다. Pool 지표가 평탄해도
    slow/rows.examined 증가나 count 계획의 반복 Inventory scan을 반증하지 않는다.
    pool 고장, observer 계정 문제, DB 중단을 구분한다. 쓰기 결과가 불명확할 때는 재시도하지 않는다.

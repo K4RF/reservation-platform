@@ -1,7 +1,7 @@
 # 외부 카탈로그 사진 검토와 공개 출처 표시 (#397)
 
 현재 실행 범위는 **합성 정규화 결과의 읽기 전용 검토**와 격리 환경의 다운로드·업로드 검증이다.
-[#401의 공급자·권리 검토](catalog-source-review.md)는 공개 자료 확인이며, 파일별 승인이나 실제 표본 검증은 아니다.
+[#401의 공급자·권리 검토](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/catalog-source-review.md)는 공개 자료 확인이며, 파일별 승인이나 실제 표본 검증은 아니다.
 실제 사진 가져오기·배포는 시작하지 않는다. 기존 ADMIN의 수동 앨범 관리와 공개 Media GET은
 유지하고, 다운로드나 임의 URL 입력을 받는 앱 API는 추가하지 않았다.
 
@@ -10,7 +10,7 @@
 [숙소 상세 문서](https://docs.nuitee.com/reference/get_data-hotel)는 숙소의 `hotelImages`,
 [객실 상세 안내](https://docs.nuitee.com/docs/room-details)는 객실의 `photos`를 설명한다.
 URL이 응답에 있거나 표시 예제가 있다는 것으로 다운로드·재인코딩·리사이즈·크롭까지 허용됐다고 판단하지 않는다.
-[#402](catalog-liteapi-evaluation.md)의 텍스트 사용 승인은 해당 사진 파일의 권리 근거로 사용하지 않는다.
+[#402](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/operations/catalog-liteapi-evaluation.md)의 텍스트 사용 승인은 해당 사진 파일의 권리 근거로 사용하지 않는다.
 
 ```sh
 node scripts/catalog/liteapi-media-preflight.mjs pilot-XXXXXX --confirm=metadata-only

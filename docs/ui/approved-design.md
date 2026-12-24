@@ -21,7 +21,7 @@ f0.5.2(#19)의 #253–#260은 개발자 구현/회귀 기록이지 사용자 시
 
 1. 해당 Issue, [현재 재구성 명세](prototype-rebuild.md), 이 문서의 승인 상태를 읽는다.
 2. [독립 시안](prototypes/premium-travel/index.html)을 Browser에서 열고,
-   [Desktop/Mobile 비교 보드](prototypes/premium-travel/review.html)를 확인한다.
+   [Desktop/Mobile 비교 보드](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/review.html)를 확인한다.
 3. 해당 GitHub Issue와 현재 소스·테스트·현재 화면 계약을 읽고 차이를 정리한다.
 
 시안은 `docs/ui/prototypes/premium-travel/`에 있다. 이 채팅 기록이나 사용자 PC의
@@ -50,13 +50,13 @@ HTML 파일 직접 열기 또는 해당 폴더에서 `node serve.cjs` 후
 
 | 화면 | 1440px | 390px |
 |---|---|---|
-| Home A1 | [Desktop](prototypes/premium-travel/screenshots/a1-1440.png) | [Mobile](prototypes/premium-travel/screenshots/a1-390.png) |
-| Search | [Desktop](prototypes/premium-travel/screenshots/search-1440.png) | [Mobile](prototypes/premium-travel/screenshots/search-390.png) |
-| Detail | [Desktop](prototypes/premium-travel/screenshots/detail-1440.png) | [Mobile](prototypes/premium-travel/screenshots/detail-390.png) |
+| Home A1 | [Desktop](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/a1-1440.png) | [Mobile](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/a1-390.png) |
+| Search | [Desktop](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/search-1440.png) | [Mobile](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/search-390.png) |
+| Detail | [Desktop](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/detail-1440.png) | [Mobile](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/detail-390.png) |
 
-상호작용 초안: [날짜 Desktop](prototypes/premium-travel/screenshots/date-picker-1440.png),
-[날짜 Mobile](prototypes/premium-travel/screenshots/date-picker-390.png),
-[객실 상세](prototypes/premium-travel/screenshots/room-drawer-1440.png).
+상호작용 초안: [날짜 Desktop](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/date-picker-1440.png),
+[날짜 Mobile](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/date-picker-390.png),
+[객실 상세](https://github.com/K4RF/reservation-platform/blob/c5add21cef79eadecd08399103c2519fb42533d7/docs/ui/prototypes/premium-travel/screenshots/room-drawer-1440.png).
 2026-10-22 독립 시안의 실제 Edge 캡처이며 Production 검증 증거가 아니다.
 긴 모바일 전체 캡처의 고정 CTA는 당시 viewport 위치에 표시된다.
 
