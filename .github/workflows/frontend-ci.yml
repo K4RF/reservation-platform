@@ -5,12 +5,17 @@ on:
   pull_request:
     branches:
       - develop
+    paths:
+      - "frontend/**"
+      - "!frontend/**/*.md"
+      - ".github/workflows/frontend-ci.yml"
 
   push:
     branches:
       - develop
     paths:
       - "frontend/**"
+      - "!frontend/**/*.md"
       - ".github/workflows/frontend-ci.yml"
 
 permissions:
@@ -50,9 +55,6 @@ jobs:
 
       - name: Check formatting
         run: pnpm format:check
-
-      - name: Type check
-        run: pnpm typecheck
 
       - name: Test
         run: pnpm test

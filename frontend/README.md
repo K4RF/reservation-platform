@@ -64,7 +64,8 @@ pnpm test
 pnpm build
 ```
 
-[Frontend CI](../.github/workflows/frontend-ci.yml)도 고정 Lockfile 설치 후 같은 명령을 실행합니다.
+[Frontend CI](../.github/workflows/frontend-ci.yml)는 관련 코드·설정 변경 시 고정 Lockfile로 설치한 뒤 lint·format·test·build를 실행합니다.
+`pnpm build` 자체가 `tsc -b`를 실행하므로 CI에서 `pnpm typecheck`를 중복 실행하지 않습니다.
 Vitest/Testing Library는 화면 동작과 HTTP 경계 Mock을 검증합니다. 네 통합 Suite는
 인증, 검색·예약 생성, 본인 예약 관리, 관리자 관리를 다룹니다. 실제 Backend/외부 인증,
 브라우저 레이아웃·기기 검증과는 구분합니다.
